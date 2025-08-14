@@ -30,6 +30,22 @@ def build_admin_keyboard():
         ],
         [
             InlineKeyboardButton(
+                text="إعدادات وسائل الدفع 💳",
+                callback_data="payment_methods_settings",
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="إعدادات المنصات 🎰",
+                callback_data="platform_settings",
+            ),
+            InlineKeyboardButton(
+                text="إعدادات المجتمعات 👥",
+                callback_data="community_settings",
+            )
+        ],
+        [
+            InlineKeyboardButton(
                 text="حظر/فك حظر 🔓🔒",
                 callback_data="ban_unban",
             )

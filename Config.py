@@ -8,11 +8,17 @@ class Config:
     API_ID = int(os.getenv("API_ID"))
     API_HASH = os.getenv("API_HASH")
     BOT_TOKEN = os.getenv("BOT_TOKEN")
+    PHONE = os.getenv("PHONE")
     SESSION = os.getenv("SESSION")
+    BOT_SESSION = os.getenv("BOT_SESSION")
     OWNER_ID = int(os.getenv("OWNER_ID"))
+    ADMIN_ID = int(os.getenv("ADMIN_ID"))
+    ACCOUNTS_GROUP_ID = int(os.getenv("ACCOUNTS_GROUP_ID"))
+    RECEIPTS_GROUP_ID = int(os.getenv("RECEIPTS_GROUP_ID"))
     ERRORS_CHANNEL = int(os.getenv("ERRORS_CHANNEL"))
     FORCE_JOIN_CHANNEL_ID = int(os.getenv("FORCE_JOIN_CHANNEL_ID"))
     FORCE_JOIN_CHANNEL_LINK = os.getenv("FORCE_JOIN_CHANNEL_LINK")
+    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
     DB_PATH = os.getenv("DB_PATH")
     DB_POOL_SIZE = 20

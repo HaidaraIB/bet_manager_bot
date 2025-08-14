@@ -3,5 +3,10 @@ data/*
 __pycache__/
 *.session
 *.session-journal
+*.pkl
 test.py
+test2.py
+test3.py
 errors.txt
+service_account.json
+to_be_copied

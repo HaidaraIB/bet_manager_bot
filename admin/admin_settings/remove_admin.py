@@ -34,7 +34,7 @@ async def remove_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
 
             await update.callback_query.answer()
-            admins = s.query(models.User).filter(models.User.is_admin == True).all()
+            admins = s.query(models.User).filter_by(is_admin=True).all()
             admin_ids_keyboard = [
                 [
                     InlineKeyboardButton(
@@ -64,7 +64,7 @@ remove_admin_handler = ConversationHandler(
         CHOOSE_ADMIN_ID_TO_REMOVE: [
             CallbackQueryHandler(
                 remove_admin,
-                "^\d+$",
+                r"^[0-9]+$",
             ),
         ]
     },

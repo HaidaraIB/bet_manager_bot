@@ -77,23 +77,15 @@ async def choose_users(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if update.callback_query.data == "all_users":
                 users = (
                     s.query(models.User)
-                    .filter(
-                        models.User.is_admin == False, models.User.is_banned == False
-                    )
+                    .filter_by(is_admin=False, is_banned=False)
                     .all()
                 )
             elif update.callback_query.data == "all_admins":
                 users = (
-                    s.query(models.User)
-                    .filter(
-                        models.User.is_admin == True, models.User.is_banned == False
-                    )
-                    .all()
+                    s.query(models.User).filter_by(is_admin=True, is_banned=False).all()
                 )
             elif update.callback_query.data == "everyone":
-                users = (
-                    s.query(models.User).filter(models.User.is_banned == False).all()
-                )
+                users = s.query(models.User).filter_by(is_banned=False).all()
 
             users = [user.user_id for user in users]
 

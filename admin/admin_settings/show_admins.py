@@ -8,7 +8,7 @@ import models
 
 async def show_admins(update: Update, context: ContextTypes.DEFAULT_TYPE):
     with models.session_scope() as s:
-        admins = s.query(models.User).filter(models.User.is_admin == True).all()
+        admins = s.query(models.User).filter_by(is_admin=True).all()
         text = ""
         for admin in admins:
             if admin.user_id == int(os.getenv("OWNER_ID")):

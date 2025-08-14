@@ -2,8 +2,8 @@ from telegram import ReplyKeyboardMarkup, ReplyKeyboardRemove
 from telegram.ext import ContextTypes
 from common.keyboards import build_request_buttons
 import os
-import models
 import uuid
+from datetime import datetime, timezone
 
 
 def check_hidden_keyboard(context: ContextTypes.DEFAULT_TYPE):
@@ -17,6 +17,16 @@ def check_hidden_keyboard(context: ContextTypes.DEFAULT_TYPE):
     else:
         reply_markup = ReplyKeyboardRemove()
     return reply_markup
+
+
+def now_iso(tz=None) -> datetime:
+    if not tz:
+        return datetime.now(timezone.utc)
+    return datetime.now(tz)
+
+
+def format_datetime(dt: datetime):
+    return dt.strftime("%Y-%m-%d %I:%M %p").lower()
 
 
 def uuid_generator():

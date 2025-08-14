@@ -95,7 +95,7 @@ add_admin_handler = ConversationHandler(
     states={
         NEW_ADMIN_ID: [
             MessageHandler(
-                filters=filters.Regex("^\d+$"),
+                filters=filters.Regex(r"^[0-9]+$"),
                 callback=new_admin_id,
             ),
             MessageHandler(

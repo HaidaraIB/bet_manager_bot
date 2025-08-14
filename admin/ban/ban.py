@@ -123,8 +123,8 @@ back_to_user_id_to_ban_unban = ban_unban
 async def ban_unban_user(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
         with models.session_scope() as s:
-            s.query(models.User).filter(
-                models.User.user_id == context.user_data["user_id_to_ban_unban"]
+            s.query(models.User).filter_by(
+                user_id=context.user_data["user_id_to_ban_unban"]
             ).update(
                 {models.User.is_banned: update.callback_query.data.startswith("ban")}
             )
@@ -146,7 +146,7 @@ ban_unban_user_handler = ConversationHandler(
     states={
         USER_ID_TO_BAN_UNBAN: [
             MessageHandler(
-                filters=filters.Regex("^\d+$"),
+                filters=filters.Regex(r"^[0-9]+$"),
                 callback=user_id_to_ban_unban,
             ),
             MessageHandler(

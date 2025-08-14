@@ -1,0 +1,4 @@
+from admin.community_settings.community_settings import community_settings_handler
+from admin.community_settings.add_community import add_community_handler
+from admin.community_settings.update_community import update_community_handler
+from admin.community_settings.remove_community import remove_community_handler
