@@ -68,14 +68,16 @@ TEXTS = {
         "transaction_declined": (
             "للأسف، تم رفض طلب {} رقم <code>{}</code>\n" "السبب:\n{}"
         ),
+        "receipt_id_invalid": "رقم العملية الذي قمت بإرساله غير صالح.",
+        "set_payment_method_first": "عليك اختيار وسيلة الدفع قبل إرسال رقم العملية.",
     },
     Language.ENGLISH: {
         "session_link": "🔗 Private {} session link:\n{}",
-        "receipt_in_withdraw_session": "Receipts can only be send in deposit sessions, withdraw info must be provided manualy.",
+        "receipt_in_withdraw_session": "Receipts can only be send in deposit sessions, withdraw info must be provided.",
         "text_extracted_from_photo": (
             "text extracted from photo:\n\n"
             "<code>{}</code>\n"
-            "but we have a missing details: ({}). Please provide them manually"
+            "but we have a missing details: ({}). Please provide them"
         ),
         "receipt_verified_success": (
             "Receipt verified successfully, required fields extracted:\n\n"
@@ -125,6 +127,8 @@ TEXTS = {
         "transaction_declined": (
             "Unfortunatly, {} number <code>{}</code> has been decline\n" "Reason:\n{}"
         ),
+        "receipt_id_invalid": "The Receipt ID you provided is invalid.",
+        "set_payment_method_first": "You must choose a payment method before providing a receipt id.",
     },
 }
 

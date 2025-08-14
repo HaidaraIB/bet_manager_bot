@@ -16,6 +16,7 @@ from transactions_manager.functions import (
     clear_session_data,
     send_transaction,
     init_session_data,
+    check_receipt_id,
 )
 from transactions_manager.lang_dicts import *
 from transactions_manager.custom_filters import UserSession
@@ -57,6 +58,18 @@ async def choose_payment_method(update: Update, context: ContextTypes.DEFAULT_TY
         if user_session and uid == user_session.user_id:
             init_session_data(context, st)
             payment_method_id = int(update.callback_query.data.split("_")[-1])
+            is_valid_receipt_id = check_receipt_id(
+                receipt_id=context.user_data[f"{st}_session_data"]["receipt_id"],
+                payment_method_id=payment_method_id,
+                s=s,
+            )
+            if not is_valid_receipt_id:
+                await TeleBotSingleton().send_message(
+                    entity=gid,
+                    message=TEXTS[user_session.community.lang]["receipt_id_invalid"],
+                    parse_mode="html",
+                )
+                return
             context.user_data[f"{st}_session_data"][
                 "payment_method_id"
             ] = payment_method_id
@@ -96,13 +109,14 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if user_session and uid == user_session.user_id:
             st = user_session.session_type
             init_session_data(context, st)
-            reply = OpenAISingleton.send_message(
+            reply = await OpenAISingleton.send_message(
                 messages=[
                     {
                         "role": "system",
                         "content": (
                             "Analyze the user's message to determine if it contains any of the following required fields for the transaction.\n"
                             f"The transaction is {st} and the required fields are {', '.join(context.bot_data[f"required_{st}_fields"])}.\n"
+                            f"So far we have {format_data({k: v for k, v in context.user_data[f"{st}_session_data"].items() if v})}\n"
                             "If the message contains any of these fields, extract their values and return them in a JSON objsect with the field names as keys.\n"
                             "If the message does not contain any of these fields and is instead a question (for example, asking for information or clarification), respond to the user as a helpful assistant, providing a clear and concise answer to their question.\n"
                             "If the message is unrelated or unclear, politely ask the user to provide the required transaction information.\n"
@@ -115,7 +129,9 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             "   - Keep responses concise and clear\n"
                             "\n"
                             "2. TRANSACTION CONTEXT:\n"
-                            f"   - Remember this is a {st} session (deposit/withdraw)\n"
+                            f"  - Remember this is a {st} session (deposit/withdraw)\n"
+                            f"  - currency in lower case (aed, usd ...)\n"
+                            f"  - payment_method_id and account_number must be chosen with buttons so if the user is providing them ignore and set to null\n"
                             "   - Focus on collecting required transaction data\n"
                             "   - Guide users to provide missing information\n"
                             "   - Explain what information is needed and why\n"
@@ -170,10 +186,36 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if "```json" in reply:
                     reply = reply.split("```json")[1].split("```")[0].strip()
                 parsed_details: dict = json.loads(r"{}".format(reply))
+                if "receipt_id" in parsed_details:
+                    if not context.user_data[f"{st}_session_data"]["payment_method_id"]:
+                        await TeleBotSingleton().send_message(
+                            entity=gid,
+                            message=TEXTS[user_session.community.lang][
+                                "set_payment_method_first"
+                            ],
+                            parse_mode="html",
+                        )
+                        return
+                    is_valid_receipt_id = check_receipt_id(
+                        receipt_id=parsed_details["receipt_id"],
+                        payment_method_id=context.user_data[f"{st}_session_data"][
+                            "payment_method_id"
+                        ],
+                        s=s,
+                    )
+                    if not is_valid_receipt_id:
+                        await TeleBotSingleton().send_message(
+                            entity=gid,
+                            message=TEXTS[user_session.community.lang][
+                                "receipt_id_invalid"
+                            ],
+                            parse_mode="html",
+                        )
+                        return
                 for d in parsed_details:
-                    context.user_data["deposit_session_data"][d] = parsed_details[d]
+                    context.user_data[f"{st}_session_data"][d] = parsed_details[d]
                 if all(
-                    context.user_data["deposit_session_data"][d]
+                    context.user_data[f"{st}_session_data"][d]
                     for d in context.bot_data[f"required_{st}_fields"]
                 ):
                     if st == "withdraw":
@@ -184,7 +226,11 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             ],
                         )
                     completed_data = format_data(
-                        {k: v for k, v in context.user_data[f"{st}_session_data"] if v}
+                        {
+                            k: v
+                            for k, v in context.user_data[f"{st}_session_data"].items()
+                            if v
+                        }
                     )
                     await TeleBotSingleton().send_message(
                         entity=gid,
@@ -193,7 +239,7 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         ].format(completed_data),
                         parse_mode="html",
                         buttons=Button.inline(
-                            text="OK", data="send_transaction_to_proccess"
+                            text="OK", data="send_transaction_to_process"
                         ),
                     )
                 else:
@@ -202,8 +248,7 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             k: v
                             for k, v in context.user_data[f"{st}_session_data"].items()
                             if (
-                                not v
-                                and k in context.bot_data["required_deposit_fields"]
+                                not v and k in context.bot_data[f"required_{st}_fields"]
                             )
                         }
                     )
@@ -234,6 +279,7 @@ async def send_transaction_to_process(
         user_session = s.query(models.UserSession).filter_by(group_id=gid).first()
         if user_session and uid == user_session.user_id:
             st = user_session.session_type
+            init_session_data(context, st)
             success = await send_transaction(
                 st=st,
                 gid=gid,
@@ -255,6 +301,7 @@ async def send_transaction_to_process(
                 gid=user_session.group_id, uid=user_session.user_id
             )
             clear_session_data(context, st)
+            await update.callback_query.edit_message_reply_markup()
 
 
 async def end_session(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -284,7 +331,7 @@ get_missing_handler = MessageHandler(
 )
 
 send_transaction_to_process_handler = CallbackQueryHandler(
-    send_transaction_to_process, r"send_transaction_to_process"
+    send_transaction_to_process, r"^send_transaction_to_process$"
 )
 
 choose_account_number_handler = CallbackQueryHandler(

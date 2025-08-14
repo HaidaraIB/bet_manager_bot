@@ -25,7 +25,21 @@ log = logging.getLogger(__name__)
 
 def init_session_data(context: ContextTypes.DEFAULT_TYPE, st: str):
     if not context.user_data.get(f"{st}_session_data", None):
-        context.user_data[f"{st}_session_data"] = {}
+        if st == "withdraw":
+            context.user_data["withdraw_session_data"] = {
+                "payment_metod_id": None,
+                "account_number": None,
+                "withdrawal_code": None,
+                "payment_info": None,
+            }
+        else:
+            context.user_data["deposit_session_data"] = {
+                "payment_method_id": None,
+                "account_number": None,
+                "receipt_id": None,
+                "amount": None,
+                "currency": None,
+            }
 
 
 def clear_session_data(context: ContextTypes.DEFAULT_TYPE, st: str):
@@ -228,9 +242,9 @@ async def send_deposit_transaction(
             payment_method_id=data["payment_method_id"],
             account_number=account_number,
             type="deposit",
-            amount=receipt.amount,
+            amount=data["amount"],
             currency=data["currency"],
-            receipt_id=receipt.id,
+            receipt_id=data["receipt_id"],
             deposit_date=data.get("deposit_date", None),
         )
         s.add(transaction)
@@ -333,3 +347,18 @@ async def send_transaction(
             s=s,
         )
     return success
+
+
+def check_receipt_id(receipt_id: str, payment_method_id: int, s: Session):
+    existing_transaction = (
+        s.query(models.Transaction)
+        .filter(
+            models.Transaction.receipt_id == receipt_id
+            and models.Transaction.status.in_(["pending", "approved"])
+            and models.Transaction.payment_method_id == payment_method_id
+        )
+        .first()
+    )
+    if existing_transaction:
+        return False
+    return True

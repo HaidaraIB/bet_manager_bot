@@ -25,6 +25,10 @@ def now_iso(tz=None) -> datetime:
     return datetime.now(tz)
 
 
+def format_float(f: float):
+    return f"{float(f):,.2f}".rstrip("0").rstrip(".")
+
+
 def format_datetime(dt: datetime):
     return dt.strftime("%Y-%m-%d %I:%M %p").lower()
 

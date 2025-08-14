@@ -7,7 +7,7 @@ from telethon.tl.functions.channels import (
     EditBannedRequest,
     EditAdminRequest,
 )
-from telethon import Button
+from telethon import Button, errors
 from telethon.tl.functions.messages import ExportChatInviteRequest
 from telethon.tl.types import ChatBannedRights, ChatAdminRights
 from transactions_manager.constants import DEPOSIT_KEYWORDS, WITHDRAW_KEYWORDS
@@ -131,12 +131,18 @@ async def get_or_create_session(uid: int, community_id: int, st: str, s: Session
         try:
             if user_session.session_type != st:
                 user: models.User = user_session.user
-                await TeleClientSingleton()(
-                    EditTitleRequest(
-                        channel=user_session.group_id,
-                        title=f"{st} - {user.username if user.username else user.name}",
+                name = user.username if user.username else user.name
+                try:
+                    await TeleClientSingleton()(
+                        EditTitleRequest(
+                            channel=user_session.group_id,
+                            title=f"{st} - {name}",
+                        )
                     )
-                )
+                except errors.rpcerrorlist.ChatNotModifiedError:
+                    log.error(
+                        f"The session group {user_session.group_id} for user {name} wasn't modified (title, invites, username, admins, etc. are the same) (caused by EditTitleRequest)"
+                    )
                 user_session.session_type = st
             user_session.last_active = now_iso()
             s.commit()
@@ -147,9 +153,10 @@ async def get_or_create_session(uid: int, community_id: int, st: str, s: Session
             s.commit()
 
     user = s.get(models.User, uid)
+    name = user.username if user.username else user.name
     res = await TeleClientSingleton()(
         CreateChannelRequest(
-            title=f"{st} - {user.username if user.username else user.name}",
+            title=f"{st} - {name}",
             about=f"جلسة {st} للمستخدم {uid}",
             megagroup=True,
         )

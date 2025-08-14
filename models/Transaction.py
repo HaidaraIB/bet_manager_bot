@@ -2,7 +2,7 @@ import sqlalchemy as sa
 from sqlalchemy.orm import relationship
 from models.DB import Base
 from models.Currency import Currency
-from common.common import format_datetime, now_iso
+from common.common import format_datetime, now_iso, format_float
 
 
 class Transaction(Base):
@@ -89,7 +89,7 @@ class Transaction(Base):
             f"Payment Method: <b>{self.payment_method.name}</b>\n"
             f"Account: <code>{self.account_number}</code>\n"
             f"Status: {self.status}\n"
-            f"Amount: <code>{self.amount:.2f}</code> {self.currency}\n"
+            f"Amount: <code>{format_float(self.amount)}</code> {self.currency}\n"
             f"Created At: {format_datetime(self.created_at)}\n"
         )
 
