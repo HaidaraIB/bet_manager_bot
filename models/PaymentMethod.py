@@ -29,11 +29,22 @@ class PaymentMethod(Base):
     mode = sa.Column(sa.Enum(PaymentMethodMode), default=PaymentMethodMode.manual)
     is_active = sa.Column(sa.Boolean, default=True)
 
-    transactions = relationship("Transaction", back_populates="payment_method")
-    receipts = relationship("Receipt", back_populates="payment_method")
+    transactions = relationship(
+        "Transaction",
+        back_populates="payment_method",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    receipts = relationship(
+        "Receipt",
+        back_populates="payment_method",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     def __str__(self):
         return (
+            f"آيدي وسيلة الدفع: <code>{self.id}</code>"
             f"اسم الوسيلة: <b>{self.name}</b>\n"
             f"التفاصيل: <code>{self.details}</code>\n"
             f"النوع: <b>{self.type.value}</b>\n"

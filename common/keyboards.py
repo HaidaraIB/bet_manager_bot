@@ -41,8 +41,8 @@ def build_admin_keyboard():
             ),
             InlineKeyboardButton(
                 text="إعدادات المجتمعات 👥",
-                callback_data="community_settings",
-            )
+                callback_data="country_community_settings",
+            ),
         ],
         [
             InlineKeyboardButton(
@@ -123,7 +123,9 @@ def build_request_buttons():
     return keyboard
 
 
-def build_keyboard(columns: int, texts: list, buttons_data: list):
+def build_keyboard(
+    columns: int, texts: list, buttons_data: list
+) -> list[list[InlineKeyboardButton]]:
     if len(texts) != len(buttons_data):
         raise ValueError("The length of 'texts' and 'buttons_data' must be the same.")
 

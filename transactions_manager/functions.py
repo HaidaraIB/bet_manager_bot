@@ -13,6 +13,7 @@ import logging
 import models
 import utils.mobi_cash as mobi
 from sqlalchemy.orm import Session
+import sqlalchemy as sa
 from google.cloud import vision
 from PIL import Image, ImageEnhance, ImageFilter
 from telegram import PhotoSize
@@ -46,11 +47,24 @@ def clear_session_data(context: ContextTypes.DEFAULT_TYPE, st: str):
     del context.user_data[f"{st}_session_data"]
 
 
-def format_data(data: dict):
-    return "".join([f"{k}: {v}\n" for k, v in data.items()])
+def format_data(data: dict, lang: models.Language, s: Session):
+    data_format = ""
+    for k in data:
+        val = data[k]
+        if k == "payment_method_id":
+            payment_method = (
+                s.query(models.PaymentMethod)
+                .filter_by(payment_method_id=data["payment_method_id"])
+                .first()
+            )
+            val = payment_method.name
+        data_format += f"{TRANSACTION_DATA[lang][k]}: {val}\n"
+    return data_format
 
 
-async def extract_text_from_photo(photo: PhotoSize, payment_methods):
+async def extract_text_from_photo(
+    photo: PhotoSize, payment_methods
+) -> tuple[str, dict]:
     path = None
     photo_name = "photo.jpg"
 
@@ -101,21 +115,15 @@ async def extract_text_from_photo(photo: PhotoSize, payment_methods):
                         "Given the following payment or bank receipt text, analyze and extract all relevant fields.\n"
                         "Return your full response as a single JSON object with these fields:\n"
                         "- receipt_id (string)\n"
-                        "- from (sender name, string)\n"
-                        "- to (recipient name, string)\n"
                         "- amount (string/float)\n"
                         "- currency (string)\n"
-                        f"- payment_method from our list of payment methods {payment_methods}\n"
+                        f"- payment_method_id from our list of payment methods {payment_methods}\n"
                         "- date (in iso format)\n"
-                        "- warnings (array of strings, if any field is suspicious or missing, else empty array)\n"
-                        "- summary_ar (string, clear summary in Arabic)\n"
-                        "- summary_en (string, clear summary in English)\n\n"
                         "If a field is missing, set its value to null.\n"
-                        "If you detect other relevant info (such as extra logo, country, etc) add a field 'extra' as an object.\n\n"
                         "Output ONLY a valid JSON object, without any extra explanation or text.\n\n"
                         "Receipt OCR text:\n\n"
                         f"{cleaned_text}\n\n"
-                        "Pre-parsed fields (for reference, use or correct them as needed):"
+                        "Pre-parsed fields (for reference, use or correct them as needed)"
                     ),
                 }
             ],
@@ -149,13 +157,13 @@ async def kick_user_and_admin(gid: int, uid: int):
 async def send_deposit_transaction(
     uid: int,
     gid: int,
-    community_id: int,
+    lang: str,
+    country_community_platform: models.CountryCommunityPlatform,
     context: ContextTypes.DEFAULT_TYPE,
     s: Session,
 ):
     data = context.user_data["deposit_session_data"]
     account_number = data["account_number"]
-    community = s.get(models.Community, community_id)
     payment_method = s.get(models.PaymentMethod, data["payment_method_id"])
     player_account = s.get(models.PlayerAccount, account_number)
     if payment_method.mode == "auto":
@@ -188,7 +196,7 @@ async def send_deposit_transaction(
         elif receipt.transaction_id:
             await TeleBotSingleton().send_message(
                 entity=gid,
-                message=TEXTS[community.lang]["duplicate_receipt_id"],
+                message=TEXTS[lang]["duplicate_receipt_id"],
             )
             return False
         elif not receipt.transaction_id:
@@ -209,8 +217,8 @@ async def send_deposit_transaction(
             res = await mobi.deposit(
                 user_id=account_number,
                 amount=receipt.amount,
-                platform_id=community.platform_id,
-                country=player_account.community.country.name,
+                platform_id=country_community_platform.platform_id,
+                country=player_account.country_community_platform.country_community.country.name,
             )
             if res["Success"]:
                 transaction.status = "approved"
@@ -229,7 +237,7 @@ async def send_deposit_transaction(
                 if "Deposit limit exceeded" in res["Message"]:
                     await TeleBotSingleton().send_message(
                         entity=gid,
-                        message=TEXTS[community.lang]["deposit_limit_exceeded"],
+                        message=TEXTS[lang]["deposit_limit_exceeded"],
                     )
                 await TeleBotSingleton().send_message(
                     entity=gid,
@@ -263,13 +271,13 @@ async def send_deposit_transaction(
 async def send_withdraw_transaction(
     gid: int,
     uid: int,
-    community_id: int,
+    lang: str,
+    country_community_platform: models.CountryCommunityPlatform,
     context: ContextTypes.DEFAULT_TYPE,
     s: Session,
 ):
     data = context.user_data["withdraw_session_data"]
     account_number = data["account_number"]
-    community = s.query(models.Community).filter_by(id=community_id).first()
     existing_transaction = (
         s.query(models.Transaction)
         .filter_by(withdrawal_code=data["withdrawal_code"])
@@ -278,15 +286,15 @@ async def send_withdraw_transaction(
     if existing_transaction:
         await TeleBotSingleton().send_message(
             entity=gid,
-            message=TEXTS[community.lang]["duplicate_withdrawal_code"],
+            message=TEXTS[lang]["duplicate_withdrawal_code"],
         )
         return
     player_account = s.get(models.PlayerAccount, account_number)
     res = await mobi.withdraw(
         user_id=account_number,
         code=data["withdrawal_code"],
-        platform_id=community.platform_id,
-        country=player_account.community.country.name,
+        platform_id=country_community_platform.platform_id,
+        country=player_account.country_community_platform.country_community.country.name,
     )
     transaction = models.Transaction(
         user_id=uid,
@@ -294,7 +302,7 @@ async def send_withdraw_transaction(
         account_number=data["account_number"],
         type="withdraw",
         amount=res["Summa"],
-        currency=player_account.community.currency,
+        currency=player_account.country_community_platform.country_community.currency.name,
         withdrawal_code=data["withdrawal_code"],
         mobi_operation_id=res["OperationId"],
         payment_info=data["payment_info"],
@@ -326,7 +334,8 @@ async def send_transaction(
     st: str,
     gid: int,
     uid: int,
-    community_id: int,
+    lang: int,
+    country_community_platform: models.CountryCommunityPlatform,
     context: ContextTypes.DEFAULT_TYPE,
     s: Session,
 ):
@@ -334,7 +343,8 @@ async def send_transaction(
         success = await send_deposit_transaction(
             gid=gid,
             uid=uid,
-            community_id=community_id,
+            lang=lang,
+            country_community_platform=country_community_platform,
             context=context,
             s=s,
         )
@@ -342,7 +352,8 @@ async def send_transaction(
         success = await send_withdraw_transaction(
             gid=gid,
             uid=uid,
-            community_id=community_id,
+            lang=lang,
+            country_community_platform=country_community_platform,
             context=context,
             s=s,
         )
@@ -353,9 +364,11 @@ def check_receipt_id(receipt_id: str, payment_method_id: int, s: Session):
     existing_transaction = (
         s.query(models.Transaction)
         .filter(
-            models.Transaction.receipt_id == receipt_id
-            and models.Transaction.status.in_(["pending", "approved"])
-            and models.Transaction.payment_method_id == payment_method_id
+            sa.and_(
+                models.Transaction.receipt_id == receipt_id,
+                models.Transaction.status.in_(["pending", "approved"]),
+                models.Transaction.payment_method_id == payment_method_id,
+            )
         )
         .first()
     )

@@ -34,34 +34,50 @@ def classify_intent(text: str):
 
 
 async def request_account_first(
-    community: models.Community, uid: int, name: str, s: Session
+    country_community_platform: models.CountryCommunityPlatform,
+    uid: int,
+    name: str,
+    s: Session,
 ):
+    lang = country_community_platform.country_community.lang
     await TeleClientSingleton().send_message(
-        entity=community.id,
+        entity=country_community_platform.country_community_id,
+        reply_to=country_community_platform.topic_id,
         message=(
-            TEXTS[community.lang]["you_dont_have_an_account"]
+            TEXTS[lang]["you_dont_have_an_account"]
             + "\n\n"
-            + TEXTS[community.lang]["link_sent_in_private"]
+            + TEXTS[lang]["link_sent_in_private"]
         ),
     )
-    create_account_meta_data = s.get(models.CreateAccountMetaData, community.id)
+    create_account_meta_data = s.get(
+        models.CreateAccountMetaData, country_community_platform.id
+    )
     await TeleClientSingleton().send_file(
         entity=uid,
         file=create_account_meta_data.pic,
-        caption=TEXTS[community.lang]["create_account_group_reply"].format(
+        caption=TEXTS[lang]["create_account_group_reply"].format(
             name,
             create_account_meta_data.wlcm,
             create_account_meta_data.apk,
             create_account_meta_data.reg,
         ),
+        parse_mode="html",
     )
 
 
-async def start_session(uid: int, community_id: int, st: str, s: Session):
+async def start_session(
+    uid: int,
+    country_community_platform: models.CountryCommunityPlatform,
+    st: str,
+    s: Session,
+):
     tg_user = await TeleClientSingleton().get_entity(entity=uid)
     bot = await TeleBotSingleton().get_me()
     gid, is_new = await get_or_create_session(
-        uid=uid, community_id=community_id, st=st, s=s
+        uid=uid,
+        country_community_platform_id=country_community_platform.id,
+        st=st,
+        s=s,
     )
     group = await TeleClientSingleton().get_entity(entity=gid)
     try:
@@ -113,10 +129,12 @@ async def start_session(uid: int, community_id: int, st: str, s: Session):
             usage_limit=1,
         )
     )
-    community = s.get(models.Community, community_id)
+    country_community = s.get(
+        models.CountryCommunity, country_community_platform.country_community_id
+    )
     await TeleClientSingleton().send_message(
         entity=uid,
-        message=TEXTS[community.lang]["session_link"].format(st, inv.link),
+        message=TEXTS[country_community.lang]["session_link"].format(st, inv.link),
     )
     if st == "deposit":
         asyncio.create_task(session_timer(gid, uid))
@@ -125,7 +143,9 @@ async def start_session(uid: int, community_id: int, st: str, s: Session):
     return gid
 
 
-async def get_or_create_session(uid: int, community_id: int, st: str, s: Session):
+async def get_or_create_session(
+    uid: int, country_community_platform_id: int, st: str, s: Session
+):
     user_session = s.get(models.UserSession, uid)
     if user_session:
         try:
@@ -167,7 +187,7 @@ async def get_or_create_session(uid: int, community_id: int, st: str, s: Session
         s.add(
             models.UserSession(
                 user_id=uid,
-                community_id=community_id,
+                country_community_platform_id=country_community_platform_id,
                 group_id=gid,
                 session_type=st,
                 last_active=now_iso(),
@@ -269,19 +289,3 @@ async def resume_timers_on_startup():
                 ).delete()
                 s.commit()
                 log.info(f"session timer {timer} triggered.")
-
-
-async def create_or_update_user_with_community_lang(
-    s: Session, uid: int, username: str, name: str, lang: models.Language
-):
-    user = s.get(models.User, uid)
-    if not user:
-        user = models.User(
-            user_id=uid,
-            username=username or "N/A",
-            name=name,
-            lang=lang,
-        )
-        s.add(user)
-        s.commit()
-    return user

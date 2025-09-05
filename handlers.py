@@ -20,7 +20,7 @@ from admin.admin_settings import *
 from admin.broadcast import *
 from admin.ban import *
 from admin.platform_settings import *
-from admin.community_settings import *
+from admin.country_community_settings import *
 from admin.payment_methods_settings import *
 
 from transactions_manager import *
@@ -77,11 +77,11 @@ def setup_and_run():
     app.add_handler(remove_platform_handler)
     app.add_handler(platform_settings_handler)
 
-    # COMMUNITY SETTINGS
-    app.add_handler(update_community_handler)
-    app.add_handler(remove_community_handler)
-    app.add_handler(add_community_handler)
-    app.add_handler(community_settings_handler)
+    # COUNTRY COMMUNITY SETTINGS
+    app.add_handler(update_country_community_handler)
+    app.add_handler(remove_country_community_handler)
+    app.add_handler(add_country_community_handler)
+    app.add_handler(country_community_settings_handler)
 
     app.add_handler(broadcast_message_handler)
 

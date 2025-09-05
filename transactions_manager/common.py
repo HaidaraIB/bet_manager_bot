@@ -42,7 +42,9 @@ async def choose_account_number(update: Update, context: ContextTypes.DEFAULT_TY
             account_number = update.callback_query.data.split("_")[-1]
             context.user_data[f"{st}_session_data"]["account_number"] = account_number
             await update.callback_query.answer(
-                text=TEXTS[user_session.community.lang]["player_account_set"],
+                text=TEXTS[
+                    user_session.country_community_platform.country_community.lang
+                ]["player_account_set"],
                 show_alert=True,
             )
 
@@ -54,28 +56,31 @@ async def choose_payment_method(update: Update, context: ContextTypes.DEFAULT_TY
     uid = update.effective_sender.id
     with models.session_scope() as s:
         user_session = s.query(models.UserSession).filter_by(group_id=gid).first()
-        st = user_session.session_type
         if user_session and uid == user_session.user_id:
+            st = user_session.session_type
+            lang = user_session.country_community_platform.country_community.lang
             init_session_data(context, st)
             payment_method_id = int(update.callback_query.data.split("_")[-1])
-            is_valid_receipt_id = check_receipt_id(
-                receipt_id=context.user_data[f"{st}_session_data"]["receipt_id"],
-                payment_method_id=payment_method_id,
-                s=s,
-            )
-            if not is_valid_receipt_id:
-                await TeleBotSingleton().send_message(
-                    entity=gid,
-                    message=TEXTS[user_session.community.lang]["receipt_id_invalid"],
-                    parse_mode="html",
+            if st == "deposit":
+                is_valid_receipt_id = check_receipt_id(
+                    receipt_id=context.user_data[f"{st}_session_data"]["receipt_id"],
+                    payment_method_id=payment_method_id,
+                    s=s,
                 )
-                return
+                if not is_valid_receipt_id:
+                    await TeleBotSingleton().send_message(
+                        entity=gid,
+                        message=TEXTS[lang]["receipt_id_invalid"],
+                        parse_mode="html",
+                    )
+                    return
+
             context.user_data[f"{st}_session_data"][
                 "payment_method_id"
             ] = payment_method_id
 
             await update.callback_query.answer(
-                text=TEXTS[user_session.community.lang]["payment_method_set"],
+                text=TEXTS[lang]["payment_method_set"],
                 show_alert=True,
             )
 
@@ -86,28 +91,29 @@ async def choose_payment_method(update: Update, context: ContextTypes.DEFAULT_TY
                 else:
                     await TeleBotSingleton().send_message(
                         entity=gid,
-                        message=TEXTS[user_session.community.lang][
-                            "payemnt_method_info"
-                        ].format(payment_method.name, payment_method.details),
+                        message=TEXTS[lang]["payemnt_method_info"].format(
+                            payment_method.name, payment_method.details
+                        ),
                         parse_mode="html",
                     )
             else:
                 await TeleBotSingleton().send_message(
                     entity=gid,
-                    message=TEXTS[user_session.community.lang][
-                        "provide_withdrawal_info"
-                    ],
+                    message=TEXTS[lang]["provide_withdrawal_info"],
                     parse_mode="html",
                 )
 
 
 async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    gid = update.effective_chat.id
+    session_gid = update.effective_chat.id
     uid = update.effective_sender.id
     with models.session_scope() as s:
-        user_session = s.query(models.UserSession).filter_by(group_id=gid).first()
+        user_session = (
+            s.query(models.UserSession).filter_by(group_id=session_gid).first()
+        )
         if user_session and uid == user_session.user_id:
             st = user_session.session_type
+            lang = user_session.country_community_platform.country_community.lang
             init_session_data(context, st)
             reply = await OpenAISingleton.send_message(
                 messages=[
@@ -115,12 +121,12 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "role": "system",
                         "content": (
                             "Analyze the user's message to determine if it contains any of the following required fields for the transaction.\n"
-                            f"The transaction is {st} and the required fields are {', '.join(context.bot_data[f"required_{st}_fields"])}.\n"
-                            f"So far we have {format_data({k: v for k, v in context.user_data[f"{st}_session_data"].items() if v})}\n"
+                            f"The transaction is {st} and the required fields are {context.bot_data[f'required_{st}_fields']}.\n"
+                            f"So far we have {format_data(data=context.user_data[f'{st}_session_data'], lang=lang, s=s)}\n"
                             "If the message contains any of these fields, extract their values and return them in a JSON objsect with the field names as keys.\n"
                             "If the message does not contain any of these fields and is instead a question (for example, asking for information or clarification), respond to the user as a helpful assistant, providing a clear and concise answer to their question.\n"
                             "If the message is unrelated or unclear, politely ask the user to provide the required transaction information.\n"
-                            f"User Language is {user_session.community.lang}, and you should follow the following when answering user's questions:\n"
+                            f"User Language is {lang}, and you should follow the following when answering user's questions:\n"
                             "Session Guidelines for AI Assistant:\n"
                             "1. LANGUAGE & TONE:\n"
                             "   - Always respond in the user's language (Arabic or English)\n"
@@ -187,15 +193,20 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     reply = reply.split("```json")[1].split("```")[0].strip()
                 parsed_details: dict = json.loads(r"{}".format(reply))
                 if "receipt_id" in parsed_details:
-                    if not context.user_data[f"{st}_session_data"]["payment_method_id"]:
+                    if (
+                        "payment_method_id"
+                        not in context.user_data[f"{st}_session_data"]
+                        or not context.user_data[f"{st}_session_data"][
+                            "payment_method_id"
+                        ]
+                    ):
                         await TeleBotSingleton().send_message(
-                            entity=gid,
-                            message=TEXTS[user_session.community.lang][
-                                "set_payment_method_first"
-                            ],
+                            entity=session_gid,
+                            message=TEXTS[lang]["set_payment_method_first"],
                             parse_mode="html",
                         )
                         return
+
                     is_valid_receipt_id = check_receipt_id(
                         receipt_id=parsed_details["receipt_id"],
                         payment_method_id=context.user_data[f"{st}_session_data"][
@@ -205,64 +216,59 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     )
                     if not is_valid_receipt_id:
                         await TeleBotSingleton().send_message(
-                            entity=gid,
-                            message=TEXTS[user_session.community.lang][
-                                "receipt_id_invalid"
-                            ],
+                            entity=session_gid,
+                            message=TEXTS[lang]["receipt_id_invalid"],
                             parse_mode="html",
                         )
                         return
-                for d in parsed_details:
-                    context.user_data[f"{st}_session_data"][d] = parsed_details[d]
+
+                for k in parsed_details:
+                    if k in context.bot_data["required_deposit_fields"]:
+                        context.user_data[f"{st}_session_data"][k] = parsed_details[k]
+
                 if all(
-                    context.user_data[f"{st}_session_data"][d]
-                    for d in context.bot_data[f"required_{st}_fields"]
+                    context.user_data[f"{st}_session_data"][k]
+                    for k in context.bot_data[f"required_{st}_fields"]
                 ):
                     if st == "withdraw":
                         await TeleBotSingleton().send_message(
-                            entity=gid,
-                            message=TEXTS[user_session.community.lang][
-                                "withdrawals_delay"
-                            ],
+                            entity=session_gid,
+                            message=TEXTS[lang]["withdrawals_delay"],
+                            parse_mode="html",
                         )
                     completed_data = format_data(
-                        {
-                            k: v
-                            for k, v in context.user_data[f"{st}_session_data"].items()
-                            if v
-                        }
+                        data=context.user_data[f"{st}_session_data"],
+                        lang=lang,
+                        s=s,
                     )
                     await TeleBotSingleton().send_message(
-                        entity=gid,
-                        message=TEXTS[user_session.community.lang][
-                            "required_data_completed"
-                        ].format(completed_data),
+                        entity=session_gid,
+                        message=TEXTS[lang]["required_data_completed"].format(
+                            completed_data
+                        ),
                         parse_mode="html",
                         buttons=Button.inline(
                             text="OK", data="send_transaction_to_process"
                         ),
                     )
                 else:
-                    missing_data = format_data(
-                        {
-                            k: v
-                            for k, v in context.user_data[f"{st}_session_data"].items()
-                            if (
-                                not v and k in context.bot_data[f"required_{st}_fields"]
-                            )
-                        }
-                    )
+                    missing = [
+                        TRANSACTION_TYPES[lang][k]
+                        for k, v in context.user_data[f"{st}_session_data"].items()
+                        if not v and k in context.bot_data[f"required_{st}_fields"]
+                    ]
+
                     await TeleClientSingleton().send_message(
-                        entity=gid,
-                        message=TEXTS[user_session.community.lang][
-                            "missing_required"
-                        ].format(missing_data),
+                        entity=session_gid,
+                        message=TEXTS[lang]["missing_required"].format(
+                            ", ".join(missing)
+                        ),
                         parse_mode="html",
                     )
 
             except json.decoder.JSONDecodeError:
                 await TeleClientSingleton().send_message(
-                    entity=gid,
+                    entity=session_gid,
                     message=reply,
                     parse_mode="html",
                 )
@@ -279,22 +285,23 @@ async def send_transaction_to_process(
         user_session = s.query(models.UserSession).filter_by(group_id=gid).first()
         if user_session and uid == user_session.user_id:
             st = user_session.session_type
+            lang = user_session.country_community_platform.country_community.lang
             init_session_data(context, st)
             success = await send_transaction(
                 st=st,
                 gid=gid,
                 uid=uid,
-                community_id=user_session.community_id,
+                lang=lang,
+                country_community_platform=user_session.country_community_platform,
                 context=context,
                 s=s,
             )
             if not success:
+                # TODO
                 return
-            await TeleClientSingleton().send_message(
-                entity=gid,
-                message=TEXTS[user_session.community.lang][
-                    "transaction_under_review_closing_in_5"
-                ],
+            await update.callback_query.answer(
+                text=TEXTS[lang]["transaction_under_review_closing_in_5"],
+                show_alert=True,
             )
             await asyncio.sleep(5)
             await kick_user_and_admin(

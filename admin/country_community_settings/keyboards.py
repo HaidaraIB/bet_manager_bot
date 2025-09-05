@@ -1,27 +1,27 @@
 from telegram import InlineKeyboardButton
 
 
-def build_community_settings_keyboard():
+def build_country_community_settings_keyboard():
     keyboard = [
         [
             InlineKeyboardButton(
                 text="إضافة مجتمع ➕",
-                callback_data="add_community",
+                callback_data="add_country_community",
             ),
             InlineKeyboardButton(
                 text="تحديث مجتمع ✏️",
-                callback_data="update_community",
+                callback_data="update_country_community",
             ),
             InlineKeyboardButton(
                 text="حذف مجتمع ❖",
-                callback_data="remove_community",
+                callback_data="remove_country_community",
             ),
         ],
     ]
     return keyboard
 
 
-def build_update_community_keyboard():
+def build_update_country_community_keyboard():
     keyboard = [
         [
             InlineKeyboardButton(
@@ -39,8 +39,8 @@ def build_update_community_keyboard():
         ],
         [
             InlineKeyboardButton(
-                "تحديث المنصة",
-                callback_data="update_community_platform",
+                "تحديث المنصات",
+                callback_data="update_country_community_platforms",
             ),
         ],
     ]

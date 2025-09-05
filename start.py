@@ -41,7 +41,7 @@ async def inits(app: Application):
         ]
     if not app.bot_data.get("required_withdraw_fields", None):
         app.bot_data["required_withdraw_fields"] = [
-            "payment_metod_id",
+            "payment_method_id",
             "account_number",
             "withdrawal_code",
             "payment_info",

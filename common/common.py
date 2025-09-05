@@ -4,6 +4,28 @@ from common.keyboards import build_request_buttons
 import os
 import uuid
 from datetime import datetime, timezone
+import models
+from sqlalchemy.orm import Session
+
+
+async def create_or_update_user_with_community_lang(
+    s: Session,
+    uid: int,
+    username: str,
+    name: str,
+    lang: models.Language,
+):
+    user = s.get(models.User, uid)
+    if not user:
+        user = models.User(
+            user_id=uid,
+            username=username or "N/A",
+            name=name,
+            lang=lang,
+        )
+        s.add(user)
+        s.commit()
+    return user
 
 
 def check_hidden_keyboard(context: ContextTypes.DEFAULT_TYPE):

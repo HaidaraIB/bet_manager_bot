@@ -69,7 +69,7 @@ async def confirm_approve(update: Update, context: ContextTypes.DEFAULT_TYPE):
             res = await mobi.deposit(
                 user_id=transaction.account_number,
                 amount=transaction.amount,
-                country=player_account.community.country.name,
+                country=player_account.country_community_platform.country_community.country.name,
             )
             if res["Success"]:
                 transaction.status = "approved"

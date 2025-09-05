@@ -20,6 +20,9 @@ def get_confirm(val: str, hash_val: str):
 
 
 async def deposit(user_id: int, amount: float, platform_id: int, country: str):
+    id = None
+    hash = None
+    password = None
     with models.session_scope() as s:
         mobicash_account = (
             s.query(models.MobiCashAccount)
@@ -53,6 +56,9 @@ async def deposit(user_id: int, amount: float, platform_id: int, country: str):
 
 
 async def withdraw(user_id: int, code: str, platform_id: int, country: str):
+    id = None
+    hash = None
+    password = None
     with models.session_scope() as s:
         mobicash_account = (
             s.query(models.MobiCashAccount)
@@ -86,6 +92,9 @@ async def withdraw(user_id: int, code: str, platform_id: int, country: str):
 
 
 async def get_balance(platform_id: int, country: str):
+    id = None
+    hash = None
+    password = None
     with models.session_scope() as s:
         mobicash_account = (
             s.query(models.MobiCashAccount)
@@ -115,6 +124,9 @@ async def get_balance(platform_id: int, country: str):
 
 
 async def search_user(user_id: int, platform_id: int, country: str):
+    id = None
+    hash = None
+    password = None
     with models.session_scope() as s:
         mobicash_account = (
             s.query(models.MobiCashAccount)

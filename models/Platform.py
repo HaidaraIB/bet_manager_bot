@@ -5,6 +5,12 @@ from models.Language import Language
 from models.Currency import Currency
 from common.common import format_datetime, now_iso
 from sqlalchemy.orm import relationship
+import enum
+
+
+class Policy(enum.Enum):
+    manual = "يدوي"
+    excel = "Excel"
 
 
 class Platform(Base):
@@ -12,78 +18,160 @@ class Platform(Base):
 
     id = sa.Column(sa.Integer, primary_key=True, autoincrement=True)
     name = sa.Column(sa.String, nullable=False, unique=True)
+
+    is_sponsor = sa.Column(sa.Boolean, default=False)
+    posts_percentage = sa.Column(sa.Float, default=0)
+    posts_quota = sa.Column(sa.Integer, default=0)
+    daily_quota = sa.Column(sa.Integer, default=0)
+    logo_path = sa.Column(sa.String)
+    create_account_policy = sa.Column(sa.Enum(Policy))
+
     join_date = sa.Column(sa.DateTime, default=now_iso())
 
-    communities = relationship("Community", back_populates="platform")
-    mobicash_accounts = relationship("MobiCashAccount", back_populates="platform")
+    country_community_platforms = relationship(
+        "CountryCommunityPlatform",
+        back_populates="platform",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
     def __str__(self):
         return (
-            f"<b>تفاصيل المنصة:</b>\n"
-            f"الاسم: <code>{self.name}</code>\n"
-            f"تاريخ الإضافة:\n<b>{format_datetime(self.join_date)}</b>"
+            f"<b>Platform Details:</b>\n"
+            f"Name: <code>{self.name}</code>\n"
+            f"Added on:\n<b>{format_datetime(self.join_date)}</b>"
         )
 
     def __repr__(self):
         return f"Platform(id={self.id}, name={self.name})"
 
 
-class Community(Base):
-    __tablename__ = "communities"
+class CountryCommunity(Base):
+    __tablename__ = "country_communities"
 
     id = sa.Column(sa.BigInteger, primary_key=True)
     name = sa.Column(sa.String)
-    platform_id = sa.Column(sa.Integer, sa.ForeignKey("platforms.id"))
     country = sa.Column(sa.Enum(Country))
     currency = sa.Column(sa.Enum(Currency))
     lang = sa.Column(sa.Enum(Language), default=Language.ENGLISH)
-    link_date = sa.Column(sa.DateTime, default=now_iso())
+    creation_date = sa.Column(sa.DateTime, default=now_iso())
 
-    player_accounts = relationship("PlayerAccount", back_populates="community")
-    sessions = relationship("UserSession", back_populates="community")
-    platform = relationship("Platform", back_populates="communities")
-    create_account_meta_data = relationship(
-        "CreateAccountMetaData", uselist=False, back_populates="community"
+    # Relationships
+    country_community_platforms = relationship(
+        "CountryCommunityPlatform",
+        back_populates="country_community",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
-    community_users = relationship("CommunityUser", back_populates="community")
 
     def __str__(self):
         return (
-            f"<b>تفاصيل المجتمع:</b>\n"
-            f"المجموعة: <code>{self.id}</code>\n"
-            f"المنصة: <code>{self.platform.name}</code>\n"
-            f"اللغة: <code>{self.lang.value}</code>\n"
-            f"الدولة: <code>{self.country.value}</code>\n"
-            f"العملة: <code>{self.currency.value}</code>\n"
-            f"تاريخ الإضافة:\n<b>{format_datetime(self.link_date)}</b>"
+            f"<b>Country Community Details:</b>\n"
+            f"Group ID: <code>{self.id}</code>\n"
+            f"Language: <code>{self.lang.value}</code>\n"
+            f"Country: <code>{self.country.value}</code>\n"
+            f"Currency: <code>{self.currency.value}</code>\n"
+            f"Created on:\n<b>{format_datetime(self.creation_date)}</b>"
         )
 
     def __repr__(self):
-        return f"Community(id={self.id}, name={self.platform_id}, group={self.id})"
+        return f"CountryCommunity(id={self.id}, country={self.country})"
+
+
+class CountryCommunityPlatform(Base):
+    __tablename__ = "country_community_platforms"
+
+    id = sa.Column(sa.Integer, primary_key=True, autoincrement=True)
+    country_community_id = sa.Column(
+        sa.BigInteger, sa.ForeignKey("country_communities.id", ondelete="CASCADE")
+    )
+    platform_id = sa.Column(
+        sa.Integer, sa.ForeignKey("platforms.id", ondelete="CASCADE")
+    )
+    topic_id = sa.Column(sa.Integer)
+    added_date = sa.Column(sa.DateTime, default=now_iso())
+
+    # Relationships
+    country_community = relationship(
+        "CountryCommunity",
+        back_populates="country_community_platforms",
+    )
+    platform = relationship(
+        "Platform",
+        back_populates="country_community_platforms",
+    )
+    player_accounts = relationship(
+        "PlayerAccount",
+        back_populates="country_community_platform",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    sessions = relationship(
+        "UserSession",
+        back_populates="country_community_platform",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    mobicash_account = relationship(
+        "MobiCashAccount",
+        back_populates="country_community_platform",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        single_parent=True,  # Important for one-to-one relationships
+    )
+    create_account_meta_data = relationship(
+        "CreateAccountMetaData",
+        uselist=False,
+        back_populates="country_community_platform",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        single_parent=True,  # Important for one-to-one relationships
+    )
+
+    def __str__(self):
+        return (
+            f"<b>Platform Topic Details:</b>\n"
+            f"Platform: <code>{self.platform.name}</code>\n"
+            f"Topic ID: <code>{self.topic_id}</code>\n"
+            f"Added on:\n<b>{format_datetime(self.added_date)}</b>"
+        )
+
+    def __repr__(self):
+        return f"CountryCommunityPlatform(id={self.id}, community={self.country_community_id}, platform={self.platform_id})"
 
 
 class CreateAccountMetaData(Base):
     __tablename__ = "create_account_meta_data"
 
-    community_id = sa.Column(
-        sa.Integer, sa.ForeignKey("communities.id"), primary_key=True
+    country_community_platform_id = sa.Column(
+        sa.Integer,
+        sa.ForeignKey("country_community_platforms.id", ondelete="CASCADE"),
+        primary_key=True,
     )
     wlcm = sa.Column(sa.String)
     apk = sa.Column(sa.String)
     reg = sa.Column(sa.String)
     pic = sa.Column(sa.String)
 
-    community = relationship("Community", back_populates="create_account_meta_data")
+    country_community_platform = relationship(
+        "CountryCommunityPlatform", back_populates="create_account_meta_data"
+    )
 
 
 class MobiCashAccount(Base):
     __tablename__ = "mobicash_accounts"
 
-    platform_id = sa.Column(sa.Integer, sa.ForeignKey("platforms.id"), primary_key=True)
+    country_community_platform_id = sa.Column(
+        sa.Integer,
+        sa.ForeignKey("country_community_platforms.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
     country = sa.Column(sa.String, primary_key=True)
 
     hash = sa.Column(sa.String)
     id = sa.Column(sa.Integer)
     password = sa.Column(sa.String)
 
-    platform = relationship("Platform", back_populates="mobicash_accounts")
+    country_community_platform = relationship(
+        "CountryCommunityPlatform", back_populates="mobicash_account"
+    )

@@ -11,6 +11,27 @@ TRANSACTION_TYPES = {
     },
 }
 
+TRANSACTION_DATA = {
+    Language.ARABIC: {
+        "payment_method_id": "وسيلة الدفع",
+        "account_number": "رقم الحساب",
+        "receipt_id": "رقم العملية",
+        "amount": "المبلغ",
+        "currency": "العملة",
+        "withdrawal_code": "كود السحب",
+        "payment_info": "معلومات الدفع",
+    },
+    Language.ENGLISH: {
+        "payment_method_id": "Payment Method",
+        "account_number": "Account Number",
+        "receipt_id": "Receipt ID",
+        "amount": "Amount",
+        "currency": "Currency",
+        "withdrawal_code": "Withdrawal Code",
+        "payment_info": "Payment Info",
+    },
+}
+
 TEXTS = {
     Language.ARABIC: {
         "session_link": "🔗 Private {} session link:\n{}",
@@ -70,6 +91,7 @@ TEXTS = {
         ),
         "receipt_id_invalid": "رقم العملية الذي قمت بإرساله غير صالح.",
         "set_payment_method_first": "عليك اختيار وسيلة الدفع قبل إرسال رقم العملية.",
+        "extracting_text_from_photo": "نقوم باستخراج تفاصيل الإيداع من الصورة، الرجاء الانتظار...",
     },
     Language.ENGLISH: {
         "session_link": "🔗 Private {} session link:\n{}",
@@ -129,6 +151,7 @@ TEXTS = {
         ),
         "receipt_id_invalid": "The Receipt ID you provided is invalid.",
         "set_payment_method_first": "You must choose a payment method before providing a receipt id.",
+        "extracting_text_from_photo": "Extracting deposit details from photo, please wait...",
     },
 }
 

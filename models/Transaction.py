@@ -48,10 +48,14 @@ class Transaction(Base):
     __tablename__ = "transactions"
 
     id = sa.Column(sa.Integer, primary_key=True, autoincrement=True)
-    user_id = sa.Column(sa.BigInteger, sa.ForeignKey("users.user_id"))
-    payment_method_id = sa.Column(sa.Integer, sa.ForeignKey("payment_methods.id"))
+    user_id = sa.Column(
+        sa.BigInteger, sa.ForeignKey("users.user_id", ondelete="CASCADE")
+    )
+    payment_method_id = sa.Column(
+        sa.Integer, sa.ForeignKey("payment_methods.id", ondelete="CASCADE")
+    )
     account_number = sa.Column(
-        sa.String, sa.ForeignKey("player_accounts.account_number")
+        sa.String, sa.ForeignKey("player_accounts.account_number", ondelete="CASCADE")
     )
 
     type = sa.Column(sa.String)  # deposit, withdraw
@@ -81,7 +85,14 @@ class Transaction(Base):
     user = relationship("User", back_populates="transactions")
     payment_method = relationship("PaymentMethod", back_populates="transactions")
     player_account = relationship("PlayerAccount", back_populates="transactions")
-    receipt = relationship("Receipt", back_populates="transaction", uselist=False)
+    receipt = relationship(
+        "Receipt",
+        back_populates="transaction",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        single_parent=True,
+    )
 
     def __str__(self):
         base_str = (
@@ -113,7 +124,9 @@ class Receipt(Base):
     __tablename__ = "receipts"
 
     id = sa.Column(sa.String, primary_key=True)
-    payment_method_id = sa.Column(sa.Integer, sa.ForeignKey("payment_methods.id"))
+    payment_method_id = sa.Column(
+        sa.Integer, sa.ForeignKey("payment_methods.id", ondelete="CASCADE")
+    )
     amount = sa.Column(sa.Float, nullable=False)
     issued_at = sa.Column(sa.DateTime, default=now_iso())
 
@@ -124,5 +137,12 @@ class Receipt(Base):
         nullable=True,
     )
 
-    transaction = relationship("Transaction", back_populates="receipt", uselist=False)
+    transaction = relationship(
+        "Transaction",
+        back_populates="receipt",
+        uselist=False,
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        single_parent=True,
+    )
     payment_method = relationship("PaymentMethod", back_populates="receipts")

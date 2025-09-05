@@ -28,14 +28,19 @@ async def get_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_session = s.query(models.UserSession).filter_by(group_id=gid).first()
         if user_session and uid == user_session.user_id:
             st = user_session.session_type
+            lang = user_session.country_community_platform.country_community.lang
             if st != "deposit":
                 await TeleBotSingleton().send_message(
                     entity=gid,
-                    message=TEXTS[user_session.community.lang][
-                        "receipt_in_withdraw_session"
-                    ],
+                    message=TEXTS[lang]["receipt_in_withdraw_session"],
                 )
                 return
+
+            await TeleBotSingleton().send_message(
+                entity=gid,
+                message=TEXTS[lang]["extracting_text_from_photo"],
+                parse_mode="html",
+            )
             extracted, parsed_details = await extract_text_from_photo(
                 photo=update.message.photo[-1],
                 payment_methods=list(
@@ -45,63 +50,55 @@ async def get_receipt(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             session=s,
                             is_active=True,
                             type=st,
-                            country=user_session.community.country.name,
+                            country=user_session.country_community_platform.country_community.country.name,
                         ),
                     )
                 ),
             )
             if extracted:
                 init_session_data(context, st)
-                if parsed_details["receipt_id"]:
+                if "receipt_id" in parsed_details:
                     receipt_id = parsed_details["receipt_id"]
                     duplicate = s.get(models.Receipt, receipt_id)
                     if duplicate and duplicate.transaction_id:
+                        # TODO fraud
                         return
 
-                if not all(
-                    parsed_details[f]
-                    for f in context.bot_data["required_deposit_fields"]
-                ):
-                    missing = []
-                    for k in context.bot_data["required_deposit_fields"]:
-                        if not parsed_details[k]:
-                            missing.append(k)
-                        else:
-                            context.user_data["deposit_session_data"][k] = (
-                                parsed_details[k]
-                            )
-                    await TeleBotSingleton().send_message(
-                        entity=gid,
-                        message=(
-                            TEXTS[user_session.community.lang][
-                                "text_extracted_from_photo"
-                            ].format(
-                                format_data(
-                                    {k: v for k, v in parsed_details.items() if v}
-                                )
-                            )
+                missing = []
+                for k in context.bot_data["required_deposit_fields"]:
+                    if k not in parsed_details or not parsed_details[k]:
+                        missing.append(TRANSACTION_TYPES[lang][k])
+                    else:
+                        context.user_data["deposit_session_data"][k] = parsed_details[k]
+
+                if missing:
+                    message = TEXTS[lang]["text_extracted_from_photo"].format(
+                        format_data(
+                            data=context.user_data["deposit_session_data"],
+                            lang=lang,
+                            s=s,
                         ),
-                        parse_mode="html",
+                        ", ".join(missing),
                     )
+                    buttons = None
                 else:
-                    for f in context.bot_data["required_deposit_fields"]:
-                        context.user_data["deposit_session_data"][f] = parsed_details[f]
-                    await TeleBotSingleton().send_message(
-                        entity=gid,
-                        message=(
-                            TEXTS[user_session.community.lang][
-                                "receipt_verified_success"
-                            ].format(
-                                format_data(
-                                    {k: v for k, v in parsed_details.items() if v}
-                                )
-                            )
-                        ),
-                        parse_mode="html",
-                        buttons=Button.inline(
-                            text="OK", data="send_transaction_to_process"
+                    message = TEXTS[lang]["receipt_verified_success"].format(
+                        format_data(
+                            data=context.user_data["deposit_session_data"],
+                            lang=lang,
+                            s=s,
                         ),
                     )
+                    buttons = Button.inline(
+                        text="OK", data="send_transaction_to_process"
+                    )
+
+                await TeleBotSingleton().send_message(
+                    entity=gid,
+                    message=message,
+                    parse_mode="html",
+                    buttons=buttons,
+                )
 
 
 get_receipt_handler = MessageHandler(
@@ -116,21 +113,16 @@ async def paste_receipte(event: events.NewMessage.Event):
 
     message_text = event.raw_text.strip()
     with models.session_scope() as s:
-        payment_methods = (
-            s.query(models.PaymentMethod)
-            .filter(
-                sa.and_(
-                    models.PaymentMethod.type.in_(["deposit", "both"]),
-                    models.PaymentMethod.is_active == True,
-                )
+        payment_methods = list(
+            map(
+                str,
+                models.PaymentMethod.get_payment_methods(
+                    session=s, is_active=True, type="deposit", mode="auto"
+                ),
             )
-            .all()
-        )
-        payment_methods_str = ", ".join(
-            [f"PaymentMethod(id={p.id}, name={p.name})" for p in payment_methods]
         )
         prompt = (
-            f"we have the following payment methods [{payment_methods_str}]\n"
+            f"We have the following payment methods: {payment_methods}\n"
             "Extract the following fields as JSON matching the Receipt table schema:\n"
             """
                 {
@@ -144,7 +136,6 @@ async def paste_receipte(event: events.NewMessage.Event):
             f"{message_text}"
         )
 
-        # طلب من OpenAI ChatGPT
         content = await OpenAISingleton.send_message(
             messages=[
                 {
@@ -199,7 +190,7 @@ async def paste_receipte(event: events.NewMessage.Event):
                 res = await mobi.deposit(
                     user_id=transaction.account_number,
                     amount=amount,
-                    country=player_account.community.country.name,
+                    country=player_account.country_community_platform.country_community.country.name,
                 )
                 if res["Success"]:
                     transaction.status = "approved"

@@ -47,13 +47,13 @@ class UserSession(UpdateFilter):
             return False
 
 
-class Community(UpdateFilter):
+class CountryCommunity(UpdateFilter):
     def filter(self, update: Update):
         try:
-            community_id = update.effective_chat.id
+            country_community_id = update.effective_chat.id
             with models.session_scope() as s:
                 # check if it's a community
-                community = s.get(models.Community, community_id)
+                community = s.get(models.CountryCommunity, country_community_id)
                 return community
         except:
             return False

@@ -4,34 +4,76 @@ from TeleClientSingleton import TeleClientSingleton
 from OpenAISingleton import OpenAISingleton
 import pandas as pd
 from common.lang_dicts import *
-from Config import Config
+from common.common import now_iso
 from datetime import datetime
 import io
 import logging
 import json
 import models
+import re
 
 log = logging.getLogger(__name__)
 
 
+async def paste_account(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    with models.session_scope() as s:
+        group = (
+            s.query(models.PasteAccountGroup)
+            .filter_by(group_id=update.effective_chat.id)
+            .first()
+        )
+        if not group:
+            return
+        elif group and not re.match(r"[0-9]+\n.+", update.message.text):
+            await update.message.reply_text(
+                text=(
+                    "تنسيق خاطئ الرجاء الالتزام بالقالب التالي:\n\n"
+                    "رقم الحساب\n"
+                    "كلمة المرور\n\n"
+                    "مثال:\n"
+                    "12345\n"
+                    "abcd123"
+                )
+            )
+            return
+
+        account = update.message.text.split("\n")
+        existing_account = (
+            s.query(models.PlayerAccount).filter_by(account_number=account[0]).first()
+        )
+
+        if existing_account:
+            await update.effective_message.reply_text(
+                text="هذا الحساب مسجل لدينا مسبقاً ❗️"
+            )
+            return
+        player_account = models.PlayerAccount(
+            account_number=account[0],
+            password=account[1],
+            country_community_platform_id=group.country_community_platform_id,
+            registration_date=now_iso(),
+        )
+        s.add(player_account)
+
+    await update.message.reply_text(text="تم ✅")
+
+
+paste_account_handler = MessageHandler(
+    filters=filters.TEXT & ~filters.COMMAND,
+    callback=paste_account,
+)
+
+
 async def handle_excel(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_chat.id != Config.ACCOUNTS_GROUP_ID:
-        return
     file = await update.message.document.get_file()
 
-    # Download the file as bytes
     excel_data = io.BytesIO()
     await file.download_to_memory(out=excel_data)
-    excel_data.seek(0)  # Reset pointer to start of file
+    excel_data.seek(0)
 
-    # Read Excel using pandas
     try:
         df = pd.read_excel(excel_data)
-
-        # Convert to text (CSV or JSON)
         data_str = df.to_csv(index=False)
-
-        # Send to OpenAI for analysis
         data = await OpenAISingleton.send_message(
             messages=[
                 {
@@ -115,16 +157,20 @@ async def handle_excel(update: Update, context: ContextTypes.DEFAULT_TYPE):
                             .all()
                         )
                         if len(user_accounts) == 0:
-                            s.add(
-                                models.PlayerAccount(
-                                    user_id=player["subid"],
-                                    account_number=player["player_id"],
-                                    country=player["country"],
-                                    registration_date=datetime.fromisoformat(
-                                        player["registration_date"]
-                                    ),
-                                )
+                            group = (
+                                s.query(models.PasteAccountGroup)
+                                .filter_by(group_id=update.effective_chat.id)
+                                .first()
                             )
+                            player_account = models.PlayerAccount(
+                                user_id=player["subid"],
+                                account_number=player["player_id"],
+                                registration_date=datetime.fromisoformat(
+                                    player["registration_date"]
+                                ),
+                                country_community_platform_id=group.country_community_platform_id,
+                            )
+                            s.add(player_account)
                             s.commit()
                             try:
                                 await TeleClientSingleton().send_message(

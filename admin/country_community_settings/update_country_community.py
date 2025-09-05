@@ -18,8 +18,12 @@ from telegram.ext import (
 )
 from common.back_to_home_page import back_to_admin_home_page_handler
 from common.keyboards import build_back_button, build_back_to_home_page_button
-from admin.community_settings.community_settings import community_settings_handler
-from admin.community_settings.keyboards import build_update_community_keyboard
+from admin.country_community_settings.country_community_settings import (
+    country_community_settings_handler,
+)
+from admin.country_community_settings.keyboards import (
+    build_update_country_community_keyboard,
+)
 from custom_filters import Admin
 from start import admin_command
 import models
@@ -31,17 +35,17 @@ import models
     UPDATE_COUNTRY,
     UPDATE_LANG,
     UPDATE_CURRENCY,
-    UPDATE_PLATFORM,
+    UPDATE_PLATFORMS,
 ) = range(7)
 
 
-async def update_community(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def update_country_community(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
         with models.session_scope() as s:
-            platforms = s.query(models.Platform).all()
-            if not platforms:
+            country_communities = s.query(models.CountryCommunity).all()
+            if not country_communities:
                 await update.callback_query.answer(
-                    text="لا توجد منصات بعد.",
+                    text="لا توجد مجتمعات بعد!",
                     show_alert=True,
                 )
                 return ConversationHandler.END
@@ -49,50 +53,13 @@ async def update_community(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 *[
                     [
                         InlineKeyboardButton(
-                            text=p.name,
-                            callback_data=f"platform_{p.id}",
+                            text=c.country.value,
+                            callback_data=f"country_community_{c.id}",
                         )
                     ]
-                    for p in platforms
+                    for c in country_communities
                 ],
-                build_back_button("back_to_community_settings"),
-                build_back_to_home_page_button()[0],
-            ]
-        await update.callback_query.edit_message_text(
-            text="اختر المنصة:",
-            reply_markup=InlineKeyboardMarkup(keyboard),
-        )
-        return COMMUNITY
-
-
-async def choose_platform(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
-        with models.session_scope() as s:
-            if not update.callback_query.data.startswith("back"):
-                platform_id = int(update.callback_query.data.replace("platform_", ""))
-                context.user_data["platform_id"] = platform_id
-            else:
-                platform_id = context.user_data["platform_id"]
-            communities = (
-                s.query(models.Community).filter_by(platform_id=platform_id).all()
-            )
-            if not communities:
-                await update.callback_query.answer(
-                    text="لا توجد مجتمعات لهذه المنصة.",
-                    show_alert=True,
-                )
-                return ConversationHandler.END
-            keyboard = [
-                *[
-                    [
-                        InlineKeyboardButton(
-                            f"{c.id} ({c.country.value})",
-                            callback_data=f"community_{c.id}",
-                        )
-                    ]
-                    for c in communities
-                ],
-                build_back_button("back_to_choose_platform"),
+                build_back_button("back_to_country_community_settings"),
                 build_back_to_home_page_button()[0],
             ]
         await update.callback_query.edit_message_text(
@@ -102,26 +69,26 @@ async def choose_platform(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return COMMUNITY
 
 
-back_to_choose_platform = update_community
 
-
-async def choose_community(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def choose_country_community(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
-        if update.callback_query and update.callback_query.data.startswith("community"):
-            community_id = int(update.callback_query.data.split("_")[-1])
-            context.user_data["community_id"] = community_id
+        if update.callback_query and update.callback_query.data.startswith(
+            "country_community"
+        ):
+            country_community_id = int(update.callback_query.data.split("_")[-1])
+            context.user_data["country_community_id"] = country_community_id
         else:
-            community_id = context.user_data["community_id"]
+            country_community_id = context.user_data["country_community_id"]
         with models.session_scope() as s:
-            community = s.get(models.Community, community_id)
+            country_community = s.get(models.CountryCommunity, country_community_id)
             keyboard = [
-                *build_update_community_keyboard(),
-                build_back_button("back_to_select_community"),
+                *build_update_country_community_keyboard(),
+                build_back_button("back_to_select_country_community"),
                 build_back_to_home_page_button()[0],
             ]
             if update.callback_query:
                 await update.callback_query.edit_message_text(
-                    text=str(community),
+                    text=str(country_community),
                     reply_markup=InlineKeyboardMarkup(keyboard),
                 )
             else:
@@ -131,13 +98,13 @@ async def choose_community(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         reply_markup=ReplyKeyboardRemove(),
                     )
                 await update.message.reply_text(
-                    text=str(community),
+                    text=str(country_community),
                     reply_markup=InlineKeyboardMarkup(keyboard),
                 )
             return SHOW_DETAILS
 
 
-back_to_select_community = choose_platform
+back_to_select_country_community = update_country_community
 
 
 async def ask_update_group_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -164,21 +131,29 @@ async def save_update_group_id(update: Update, context: ContextTypes.DEFAULT_TYP
         else:
             new_group_id = update.message.text.strip()
         try:
-            community_chat = await context.bot.get_chat(chat_id=new_group_id)
+            chat = await context.bot.get_chat(chat_id=new_group_id)
+            if not chat.is_forum:
+                await update.message.reply_text(
+                    text="يجب أن يكون المجمتع يدعم المواضيع"
+                )
+                return
+            new_country_community_name = chat.title
         except Exception as e:
             await update.message.reply_text(
                 text="لا يمكنني العثور على هذه المجموعة أو ليس لدي صلاحية لرؤيتها. تأكد أن البوت عضو في المجموعة."
             )
             return
         with models.session_scope() as s:
-            community = s.get(models.Community, context.user_data["community_id"])
-            community.group_id = new_group_id
-            community.name = community_chat.title
+            country_community = s.get(
+                models.CountryCommunity, context.user_data["country_community_id"]
+            )
+            country_community.id = new_group_id
+            country_community.name = new_country_community_name
         await update.message.reply_text(
             text="تم تحديث ID المجموعة بنجاح ✅",
             reply_markup=ReplyKeyboardRemove(),
         )
-        return await choose_community(update, context)
+        return await choose_country_community(update, context)
 
 
 async def ask_update_country(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -188,7 +163,7 @@ async def ask_update_country(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 [
                     InlineKeyboardButton(
                         text=c.value,
-                        callback_data=f"update_community_country_{c.name}",
+                        callback_data=f"update_country_community_country_{c.name}",
                     )
                 ]
                 for c in models.Country
@@ -207,13 +182,15 @@ async def save_update_country(update: Update, context: ContextTypes.DEFAULT_TYPE
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
         new_country = update.callback_query.data.split("_")[-1]
         with models.session_scope() as s:
-            community = s.get(models.Community, context.user_data["community_id"])
-            community.country = new_country
+            country_community = s.get(
+                models.CountryCommunity, context.user_data["country_community_id"]
+            )
+            country_community.country = new_country
         await update.callback_query.answer(
             text="تم تحديث الدولة بنجاح ✅",
             show_alert=True,
         )
-        return await choose_community(update, context)
+        return await choose_country_community(update, context)
 
 
 async def ask_update_lang(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -223,7 +200,7 @@ async def ask_update_lang(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 [
                     InlineKeyboardButton(
                         lang.value,
-                        callback_data=f"update_community_lang_{lang.name}",
+                        callback_data=f"update_country_community_lang_{lang.name}",
                     )
                 ]
                 for lang in models.Language
@@ -242,13 +219,15 @@ async def save_update_lang(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
         new_lang = update.callback_query.data.split("_")[-1]
         with models.session_scope() as s:
-            community = s.get(models.Community, context.user_data["community_id"])
-            community.lang = new_lang
+            country_community = s.get(
+                models.CountryCommunity, context.user_data["country_community_id"]
+            )
+            country_community.lang = new_lang
         await update.callback_query.answer(
             text="تم تحديث اللغة بنجاح ✅",
             show_alert=True,
         )
-        return await choose_community(update, context)
+        return await choose_country_community(update, context)
 
 
 async def ask_update_currency(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -258,7 +237,7 @@ async def ask_update_currency(update: Update, context: ContextTypes.DEFAULT_TYPE
                 [
                     InlineKeyboardButton(
                         currency.value,
-                        callback_data=f"update_community_currency_{currency.name}",
+                        callback_data=f"update_country_community_currency_{currency.name}",
                     )
                 ]
                 for currency in models.Currency
@@ -277,67 +256,108 @@ async def save_update_currency(update: Update, context: ContextTypes.DEFAULT_TYP
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
         new_currency = update.callback_query.data.split("_")[-1]
         with models.session_scope() as s:
-            community = s.get(models.Community, context.user_data["community_id"])
-            community.currency = new_currency
+            country_community = s.get(
+                models.CountryCommunity, context.user_data["country_community_id"]
+            )
+            country_community.currency = new_currency
         await update.callback_query.answer(
             text="تم تحديث العملة بنجاح ✅",
             show_alert=True,
         )
-        return await choose_community(update, context)
+        return await choose_country_community(update, context)
 
 
-async def ask_update_platform(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def ask_update_country_community_platforms(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+):
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
         with models.session_scope() as s:
-            platforms = s.query(models.Platform).all()
-            buttons = [
-                [
-                    InlineKeyboardButton(
-                        p.name,
-                        callback_data=f"update_community_platform_{p.id}",
-                    )
-                ]
-                for p in platforms
+            country_community_platforms = (
+                s.query(models.CountryCommunityPlatform)
+                .filter_by(
+                    country_community_id=context.user_data["country_community_id"]
+                )
+                .all()
+            )
+            country_community_platforms = [
+                c.platform.name for c in country_community_platforms
             ]
-        keyboard = [
-            *buttons,
-            build_back_button("back_to_details"),
-            build_back_to_home_page_button()[0],
-        ]
+            platforms = s.query(models.Platform).all()
+            keyboard = [
+                *[
+                    [
+                        InlineKeyboardButton(
+                            f"{p.name} {'🟢' if p.name in country_community_platforms else '🔴'}",
+                            callback_data=f"update_country_community_platform_{p.id}",
+                        )
+                    ]
+                    for p in platforms
+                ],
+                build_back_button("back_to_details"),
+                build_back_to_home_page_button()[0],
+            ]
         await update.callback_query.edit_message_text(
             text="اختر المنصة:",
             reply_markup=InlineKeyboardMarkup(keyboard),
         )
-        return UPDATE_PLATFORM
+        return UPDATE_PLATFORMS
 
 
-async def save_update_platform(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def update_country_community_platforms(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+):
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
-        new_platform_id = int(update.callback_query.data.split("_")[-1])
+        platform_id = int(
+            update.callback_query.data.replace("update_country_community_platform_", "")
+        )
         with models.session_scope() as s:
-            community = s.get(models.Community, context.user_data["community_id"])
-            community.platform_id = new_platform_id
+            platform = s.get(models.Platform, platform_id)
+            country_community_platform = (
+                s.query(models.CountryCommunityPlatform)
+                .filter_by(
+                    country_community_id=context.user_data["country_community_id"],
+                    platform_id=platform_id,
+                )
+                .first()
+            )
+            if not country_community_platform:
+                topic = await context.bot.create_forum_topic(
+                    chat_id=context.user_data["country_community_id"],
+                    name=platform.name,
+                )
+                country_community_platform = models.CountryCommunityPlatform(
+                    country_community_id=context.user_data["country_community_id"],
+                    platform_id=platform.id,
+                    topic_id=topic.message_thread_id,
+                )
+                s.add(country_community_platform)
+            else:
+                await context.bot.delete_forum_topic(
+                    chat_id=context.user_data["country_community_id"],
+                    message_thread_id=country_community_platform.topic_id,
+                )
+                s.delete(country_community_platform)
         await update.callback_query.answer(
-            text="تم تحديث العملة بنجاح ✅",
+            text="تم تحديث المنصات بنجاح ✅",
             show_alert=True,
         )
-        return await choose_community(update, context)
+        return await choose_country_community(update, context)
 
 
-back_to_details = choose_community
+back_to_details = choose_country_community
 
-update_community_handler = ConversationHandler(
+update_country_community_handler = ConversationHandler(
     entry_points=[
         CallbackQueryHandler(
-            update_community,
-            r"^update_community$",
+            update_country_community,
+            r"^update_country_community$",
         )
     ],
     states={
         COMMUNITY: [
             CallbackQueryHandler(
-                choose_community,
-                r"^community_-?[0-9]+$",
+                choose_country_community,
+                r"^country_community_",
             ),
         ],
         SHOW_DETAILS: [
@@ -354,8 +374,8 @@ update_community_handler = ConversationHandler(
                 r"^update_lang$",
             ),
             CallbackQueryHandler(
-                ask_update_platform,
-                r"^update_community_platform$",
+                ask_update_country_community_platforms,
+                r"^update_country_community_platforms$",
             ),
         ],
         UPDATE_GROUP_ID: [
@@ -386,20 +406,19 @@ update_community_handler = ConversationHandler(
                 r"^update_community_currency_",
             ),
         ],
-        UPDATE_PLATFORM: [
+        UPDATE_PLATFORMS: [
             CallbackQueryHandler(
-                save_update_platform,
-                r"^update_community_platform_",
-            ),
+                update_country_community_platforms,
+                r"^update_country_community_platform_",
+            )
         ],
     },
     fallbacks=[
-        community_settings_handler,
+        country_community_settings_handler,
         admin_command,
         back_to_admin_home_page_handler,
         CallbackQueryHandler(back_to_details, r"^back_to_details$"),
-        CallbackQueryHandler(back_to_choose_platform, r"^back_to_choose_platform$"),
-        CallbackQueryHandler(back_to_select_community, r"^back_to_select_community$"),
+        CallbackQueryHandler(back_to_select_country_community, r"^back_to_select_country_community$"),
         CommandHandler("back", back_to_details),
     ],
 )
