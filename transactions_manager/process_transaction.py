@@ -69,40 +69,48 @@ async def confirm_approve(update: Update, context: ContextTypes.DEFAULT_TYPE):
             res = await mobi.deposit(
                 user_id=transaction.account_number,
                 amount=transaction.amount,
+                country_community_platform_id=player_account.country_community_platform.id,
                 country=player_account.country_community_platform.country_community.country.name,
             )
-            if res["Success"]:
-                transaction.status = "approved"
-                transaction.mobi_operation_id = res["OperationId"]
-                transaction.completed_at = now_iso()
-                s.commit()
-                message = TEXTS[user.lang]["deposit_approved"].format(
-                    transaction.id,
-                    transaction.amount,
-                    transaction.currency,
-                    transaction.player_account,
-                )
-                await TeleClientSingleton().send_message(
-                    entity=transaction.user_id,
-                    message=message,
-                    parse_mode="html",
-                )
-                await update.callback_query.edit_message_reply_markup(
-                    reply_markup=InlineKeyboardMarkup.from_button(
-                        InlineKeyboardButton(
-                            text="تمت الموافقة ✅",
-                            callback_data="✅✅✅",
+            if (
+                player_account.country_community_platform.platform.db_wd_policy
+                == models.DpWdPolicy.auto
+            ):
+                if res["Success"]:
+                    transaction.status = "approved"
+                    transaction.mobi_operation_id = res["OperationId"]
+                    transaction.completed_at = now_iso()
+                    s.commit()
+                    message = TEXTS[user.lang]["deposit_approved"].format(
+                        transaction.id,
+                        transaction.amount,
+                        transaction.currency,
+                        transaction.player_account,
+                    )
+                    await TeleClientSingleton().send_message(
+                        entity=transaction.user_id,
+                        message=message,
+                        parse_mode="html",
+                    )
+                    await update.callback_query.edit_message_reply_markup(
+                        reply_markup=InlineKeyboardMarkup.from_button(
+                            InlineKeyboardButton(
+                                text="تمت الموافقة ✅",
+                                callback_data="✅✅✅",
+                            )
                         )
                     )
-                )
-                s.commit()
+                    s.commit()
+                else:
+                    transaction.status = "failed"
+                    transaction.fail_reason = res["Message"]
+                    await update.callback_query.answer(
+                        text=res["Message"],
+                        show_alert=True,
+                    )
             else:
-                transaction.status = "failed"
-                transaction.fail_reason = res["Message"]
-                await update.callback_query.answer(
-                    text=res["Message"],
-                    show_alert=True,
-                )
+                # TODO send order
+                pass
 
 
 async def get_proof(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -281,16 +289,15 @@ async def back_to_handle_transaction(
         and update.effective_user.id == Config.ADMIN_ID
     ):
         transaction_id = int(update.callback_query.data.split("_")[-1])
-        transaction_type = update.callback_query.data.split("_")[-2]
+        st = update.callback_query.data.split("_")[-2]
         with models.session_scope() as s:
             transaction = s.get(models.Transaction, transaction_id)
             await update.callback_query.edit_message_text(
                 text=str(transaction),
                 reply_markup=InlineKeyboardMarkup(
                     build_process_transaction_keyboard(
-                        transaction_type=transaction_type,
+                        st=st,
                         transaction_id=transaction_id,
-                        lib="ptb",
                     )
                 ),
             )

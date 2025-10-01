@@ -22,6 +22,7 @@ from admin.ban import *
 from admin.platform_settings import *
 from admin.country_community_settings import *
 from admin.payment_methods_settings import *
+from admin.wallet_settings import *
 
 from transactions_manager import *
 
@@ -64,6 +65,11 @@ def setup_and_run():
     app.add_handler(show_payment_methods_handler)
     app.add_handler(update_payment_method_handler)
     app.add_handler(payment_method_settings_handler)
+
+    # WALLET SETTINGS
+    app.add_handler(add_wallet_handler)
+    app.add_handler(show_wallets_handler)
+    app.add_handler(wallet_settings_handler)
 
     # ADMIN SETTINGS
     app.add_handler(show_admins_handler)

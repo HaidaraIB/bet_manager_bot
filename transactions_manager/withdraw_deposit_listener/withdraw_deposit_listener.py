@@ -12,7 +12,9 @@ from transactions_manager.withdraw_deposit_listener.functions import (
     send_and_pin_player_accounts_keyboard,
 )
 from transactions_manager.custom_filters import CountryCommunity
+from transactions_manager.lang_dicts import *
 import models
+import asyncio
 import logging
 
 log = logging.getLogger(__name__)
@@ -27,24 +29,11 @@ async def handle_withdraw_deposit_requests(
     with models.session_scope() as s:
 
         country_community = s.get(models.CountryCommunity, country_community_id)
+        if not country_community:
+            return
+
         country = country_community.country
         lang = country_community.lang
-
-        # check if the sender isn't an admin
-        sender_permissions = await TeleClientSingleton().get_permissions(
-            entity=country_community_id, user=uid
-        )
-        if sender_permissions.is_admin:
-            return
-
-        # check if the user is requesting dp or wd
-        intent = classify_intent(update.effective_message.text)
-        if not intent or intent not in ["withdraw", "deposit"]:
-            return
-
-        st = intent
-
-        await update.effective_message.delete()
 
         await create_or_update_user_with_community_lang(
             s=s,
@@ -59,6 +48,29 @@ async def handle_withdraw_deposit_requests(
             .filter_by(country_community_id=country_community_id, topic_id=topic_id)
             .first()
         )
+        if not country_community_platform:
+            return
+
+        await update.effective_message.delete()
+
+        sender_permissions = await TeleClientSingleton().get_permissions(
+            entity=country_community_id, user=uid
+        )
+        if sender_permissions.is_admin:
+            return
+
+
+        intent = classify_intent(update.effective_message.text)
+        if not intent or intent not in ["withdraw", "deposit"]:
+            await asyncio.sleep(10)
+            msg = await TeleBotSingleton().send_message(
+                entity=country_community.id,
+                reply_to=topic_id,
+                message=TEXTS[lang]['no_talking_in_platforms_topic'],
+            )
+            return
+
+        st = intent
 
         player_accounts = (
             s.query(models.PlayerAccount)
@@ -68,8 +80,9 @@ async def handle_withdraw_deposit_requests(
             .all()
         )
         if not player_accounts:
-            await request_account_first(
-                country_community_platform=country_community_platform,
+            msg = await request_account_first(
+                country_community_id=country_community_id,
+                topic_id=topic_id,
                 uid=uid,
                 name=update.effective_sender.full_name,
                 s=s,
@@ -94,8 +107,10 @@ async def handle_withdraw_deposit_requests(
                     },
                 ]
             )
-            await TeleBotSingleton().send_message(
-                entity=country_community.id, reply_to=topic_id, message=note
+            msg = await TeleBotSingleton().send_message(
+                entity=country_community.id,
+                reply_to=topic_id,
+                message=note,
             )
 
             session_gid = await start_session(
@@ -120,6 +135,14 @@ async def handle_withdraw_deposit_requests(
             )
 
             log.info(f"Successfully processed {st} request for user {uid}")
+
+        await asyncio.sleep(10)
+
+        await context.bot.delete_message(
+            chat_id=country_community.id,
+            message_id=msg.id,
+        )
+
 
 withdraw_deposit_requests_handler = MessageHandler(
     filters=CountryCommunity() & filters.TEXT & ~filters.COMMAND,

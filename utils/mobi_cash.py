@@ -19,14 +19,14 @@ def get_confirm(val: str, hash_val: str):
     return md5(f"{val}:{hash_val}")
 
 
-async def deposit(user_id: int, amount: float, platform_id: int, country: str):
+async def deposit(user_id: int, amount: float, country_community_platform_id: int, country: str):
     id = None
     hash = None
     password = None
     with models.session_scope() as s:
         mobicash_account = (
             s.query(models.MobiCashAccount)
-            .filter_by(platform_id=platform_id, country=country)
+            .filter_by(country_community_platform_id=country_community_platform_id, country=country)
             .first()
         )
         id = mobicash_account.id
@@ -55,14 +55,14 @@ async def deposit(user_id: int, amount: float, platform_id: int, country: str):
         return False
 
 
-async def withdraw(user_id: int, code: str, platform_id: int, country: str):
+async def withdraw(user_id: int, code: str, country_community_platform_id: int, country: str):
     id = None
     hash = None
     password = None
     with models.session_scope() as s:
         mobicash_account = (
             s.query(models.MobiCashAccount)
-            .filter_by(platform_id=platform_id, country=country)
+            .filter_by(country_community_platform_id=country_community_platform_id, country=country)
             .first()
         )
         id = mobicash_account.id
@@ -91,14 +91,14 @@ async def withdraw(user_id: int, code: str, platform_id: int, country: str):
         return False
 
 
-async def get_balance(platform_id: int, country: str):
+async def get_balance(country_community_platform_id: int, country: str):
     id = None
     hash = None
     password = None
     with models.session_scope() as s:
         mobicash_account = (
             s.query(models.MobiCashAccount)
-            .filter_by(platform_id=platform_id, country=country)
+            .filter_by(country_community_platform_id=country_community_platform_id, country=country)
             .first()
         )
         id = mobicash_account.id
@@ -123,14 +123,14 @@ async def get_balance(platform_id: int, country: str):
         return False
 
 
-async def search_user(user_id: int, platform_id: int, country: str):
+async def search_user(user_id: int, country_community_platform_id: int, country: str):
     id = None
     hash = None
     password = None
     with models.session_scope() as s:
         mobicash_account = (
             s.query(models.MobiCashAccount)
-            .filter_by(platform_id=platform_id, country=country)
+            .filter_by(country_community_platform_id=country_community_platform_id, country=country)
             .first()
         )
         id = mobicash_account.id

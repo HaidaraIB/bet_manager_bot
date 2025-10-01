@@ -34,6 +34,7 @@ async def inits(app: Application):
     if not app.bot_data.get("required_deposit_fields", None):
         app.bot_data["required_deposit_fields"] = [
             "payment_method_id",
+            "wallet_id",
             "account_number",
             "receipt_id",
             "amount",

@@ -128,7 +128,7 @@ async def ask_update_policy(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         callback_data=f"update_platform_create_account_policy_{p.name}",
                     )
                 ]
-                for p in models.Policy
+                for p in models.CreateAccountPolicy
             ],
             build_back_button("back_to_details"),
             build_back_to_home_page_button()[0],

@@ -39,7 +39,7 @@ async def create_account(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if (
             country_community_platform.platform.create_account_policy
-            == models.Policy.excel
+            == models.CreateAccountPolicy.excel
         ):
             try:
                 await TeleClientSingleton().send_file(

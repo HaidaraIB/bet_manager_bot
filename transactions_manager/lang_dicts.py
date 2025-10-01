@@ -62,6 +62,7 @@ TEXTS = {
         ),
         "player_account_set": "تم اختيار رقم الحساب",
         "payment_method_set": "تم اختيار وسيلة الدفع",
+        "request_amount": "أرسل المبلغ الذي ستقوم بإيداعه",
         "payemnt_method_info": (
             "تفاصيل الدفع الخاصة ب <b>{}</b>:\n"
             "<code>{}</code>\n"
@@ -92,6 +93,9 @@ TEXTS = {
         "receipt_id_invalid": "رقم العملية الذي قمت بإرساله غير صالح.",
         "set_payment_method_first": "عليك اختيار وسيلة الدفع قبل إرسال رقم العملية.",
         "extracting_text_from_photo": "نقوم باستخراج تفاصيل الإيداع من الصورة، الرجاء الانتظار...",
+        "no_wallets": "هذه الوسيلة متوقفة حالياً ❗️",
+        "no_talking_in_platforms_topic": "الحديث ممنوع في مواضيع المنصات ❗️ إذا كان لديك سؤال ما قم بسؤاله في <b>الموضوع العام</b>",
+        "insufficient_balance_in_our_wallets": "المبلغ المدخل تجاوز الحد الأعلى لأرصدة حساباتنا، جرب مع قيمة أصغر",
     },
     Language.ENGLISH: {
         "session_link": "🔗 Private {} session link:\n{}",
@@ -122,6 +126,7 @@ TEXTS = {
         ),
         "player_account_set": "Player Account Set",
         "payment_method_set": "Payment Method Set",
+        "request_amount": "Send the amount you want to deposit",
         "provide_withdrawal_info": "Please Provide the <b>Withdrawal Code</b> and your <b>Payment Info</b>.",
         "payemnt_method_info": (
             "The Payment info of <b>{}</b>:\n"
@@ -152,6 +157,9 @@ TEXTS = {
         "receipt_id_invalid": "The Receipt ID you provided is invalid.",
         "set_payment_method_first": "You must choose a payment method before providing a receipt id.",
         "extracting_text_from_photo": "Extracting deposit details from photo, please wait...",
+        "no_wallets": "This Payment Method is temporarly off ❗️",
+        "no_talking_in_platforms_topic": "Talking is not allowed in platform topics ❗️ if you have a question ask in the <b>General</b> topic.",
+        "insufficient_balance_in_our_wallets": "There's no enough balance in our wallets, try with a smaller deposit",
     },
 }
 

@@ -1,4 +1,4 @@
-from telegram import Chat, Update, InlineKeyboardMarkup, error
+from telegram import Chat, Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import (
     ContextTypes,
     ConversationHandler,
@@ -18,12 +18,7 @@ import models
 import asyncio
 from custom_filters import Admin
 
-(
-    THE_MESSAGE,
-    SEND_TO,
-    USERS,
-    CHAT_ID,
-) = range(4)
+(THE_MESSAGE, SEND_TO, USERS, CHAT_ID, COUNTRY_COMMUNITY, TOPIC) = range(6)
 
 
 async def broadcast_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -56,35 +51,59 @@ back_to_the_message = broadcast_message
 
 async def choose_users(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
+        if not update.callback_query.data.startswith("back"):
+            target = update.callback_query.data
+            context.user_data["target"] = target
+        else:
+            target = context.user_data["target"]
         back_buttons = [
             build_back_button("back_to_send_to"),
             build_back_to_home_page_button()[0],
         ]
-        if update.callback_query.data == "specific_users":
+        if target == "specific_users":
             await update.callback_query.edit_message_text(
                 text="قم بإرسال آيديات المستخدمين الذين تريد إرسال الرسالة لهم سطراً سطراً.",
                 reply_markup=InlineKeyboardMarkup(back_buttons),
             )
             return USERS
-        elif update.callback_query.data == "channel_or_group":
+        elif target == "channel_or_group":
             await update.callback_query.edit_message_text(
                 text="أرسل آيدي القناة/المجموعة",
                 reply_markup=InlineKeyboardMarkup(back_buttons),
             )
             return CHAT_ID
+        elif target == "country_community":
+            with models.session_scope() as s:
+                country_communities = s.query(models.CountryCommunity).all()
+                keyboard = [
+                    *[
+                        [
+                            InlineKeyboardButton(
+                                text=c.name,
+                                callback_data=f"broadcast_country_community_{c.id}",
+                            )
+                        ]
+                        for c in country_communities
+                    ],
+                    *back_buttons,
+                ]
+                await update.callback_query.edit_message_text(
+                    text="اختر المجمتع", reply_markup=InlineKeyboardMarkup(keyboard)
+                )
+            return COUNTRY_COMMUNITY
 
         with models.session_scope() as s:
-            if update.callback_query.data == "all_users":
+            if target == "all_users":
                 users = (
                     s.query(models.User)
                     .filter_by(is_admin=False, is_banned=False)
                     .all()
                 )
-            elif update.callback_query.data == "all_admins":
+            elif target == "all_admins":
                 users = (
                     s.query(models.User).filter_by(is_admin=True, is_banned=False).all()
                 )
-            elif update.callback_query.data == "everyone":
+            elif target == "everyone":
                 users = s.query(models.User).filter_by(is_banned=False).all()
 
             users = [user.user_id for user in users]
@@ -135,6 +154,63 @@ async def get_chat_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return ConversationHandler.END
 
 
+async def select_country_community(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
+        country_community_id = int(
+            update.callback_query.data.replace("broadcast_country_community_", "")
+        )
+        with models.session_scope() as s:
+            ccps = (
+                s.query(models.CountryCommunityPlatform)
+                .filter_by(country_community_id=country_community_id)
+                .all()
+            )
+            keyboard = [
+                *[
+                    [
+                        InlineKeyboardButton(
+                            text=ccp.platform.name,
+                            callback_data=f"broadcast_country_community_platform_{ccp.id}",
+                        )
+                    ]
+                    for ccp in ccps
+                ],
+                build_back_button("back_to_choose_country_community"),
+                build_back_to_home_page_button()[0],
+            ]
+            await update.callback_query.edit_message_text(
+                text="اختر الموضوع",
+                reply_markup=InlineKeyboardMarkup(keyboard),
+            )
+        return TOPIC
+
+
+back_to_choose_country_community = choose_users
+
+
+async def select_topic(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
+        country_community_platform_id = int(
+            update.callback_query.data.replace(
+                "broadcast_country_community_platform_", ""
+            )
+        )
+        with models.session_scope() as s:
+            ccp = (
+                s.query(models.CountryCommunityPlatform)
+                .filter_by(id=country_community_platform_id)
+                .first()
+            )
+            await send_to(
+                users=[ccp.country_community_id], context=context, topic_id=ccp.topic_id
+            )
+            await update.message.reply_text(
+                text=f"تم نشر الرسالة في موضوع <b>{ccp.platform.name}</b> بنجاح ✅",
+                reply_markup=build_admin_keyboard(),
+            )
+        return ConversationHandler.END
+
+
 broadcast_message_handler = ConversationHandler(
     entry_points=[
         CallbackQueryHandler(
@@ -172,12 +248,25 @@ broadcast_message_handler = ConversationHandler(
                 callback=get_chat_id,
             ),
         ],
+        COUNTRY_COMMUNITY: [
+            CallbackQueryHandler(
+                select_country_community,
+                r"^broadcast_country_community_",
+            )
+        ],
+        TOPIC: [
+            CallbackQueryHandler(
+                select_topic,
+                r"^broadcast_country_community_platform_",
+            )
+        ],
     },
     fallbacks=[
         back_to_admin_home_page_handler,
         start_command,
         admin_command,
         CallbackQueryHandler(back_to_the_message, r"^back_to_the_message$"),
+        CallbackQueryHandler(back_to_send_to, r"^back_to_send_to$"),
         CallbackQueryHandler(back_to_send_to, r"^back_to_send_to$"),
     ],
     name="broadcast_conversation",

@@ -34,13 +34,19 @@ def classify_intent(text: str):
 
 
 async def request_account_first(
-    country_community_platform: models.CountryCommunityPlatform,
+    country_community_id: int,
+    topic_id: int,
     uid: int,
     name: str,
     s: Session,
 ):
+    country_community_platform = (
+        s.query(models.CountryCommunityPlatform)
+        .filter_by(country_community_id=country_community_id, topic_id=topic_id)
+        .first()
+    )
     lang = country_community_platform.country_community.lang
-    await TeleClientSingleton().send_message(
+    msg = await TeleClientSingleton().send_message(
         entity=country_community_platform.country_community_id,
         reply_to=country_community_platform.topic_id,
         message=(
@@ -49,20 +55,22 @@ async def request_account_first(
             + TEXTS[lang]["link_sent_in_private"]
         ),
     )
-    create_account_meta_data = s.get(
-        models.CreateAccountMetaData, country_community_platform.id
-    )
-    await TeleClientSingleton().send_file(
-        entity=uid,
-        file=create_account_meta_data.pic,
-        caption=TEXTS[lang]["create_account_group_reply"].format(
-            name,
-            create_account_meta_data.wlcm,
-            create_account_meta_data.apk,
-            create_account_meta_data.reg,
-        ),
-        parse_mode="html",
-    )
+    if country_community_platform.platform.create_account_policy == models.CreateAccountPolicy.excel:
+        create_account_meta_data = s.get(
+            models.CreateAccountMetaData, country_community_platform.id
+        )
+        await TeleClientSingleton().send_file(
+            entity=uid,
+            file=create_account_meta_data.pic,
+            caption=TEXTS[lang]["create_account_group_reply"].format(
+                name,
+                create_account_meta_data.wlcm,
+                create_account_meta_data.apk,
+                create_account_meta_data.reg,
+            ),
+            parse_mode="html",
+        )
+    return msg
 
 
 async def start_session(

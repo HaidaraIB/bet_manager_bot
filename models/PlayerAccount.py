@@ -44,5 +44,5 @@ class PasteAccountGroup(Base):
 
     country_community_platform = relationship(
         "CountryCommunityPlatform",
-        back_populates="player_accounts",
+        back_populates="paste_account_group",
     )

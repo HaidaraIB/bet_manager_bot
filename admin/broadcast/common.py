@@ -32,13 +32,21 @@ def build_broadcast_keyboard():
                 callback_data="channel_or_group",
             ),
         ],
+        [
+            InlineKeyboardButton(
+                text="مجتمع 🎰",
+                callback_data="country_community",
+            ),
+        ],
         build_back_button("back_to_the_message"),
         build_back_to_home_page_button()[0],
     ]
     return InlineKeyboardMarkup(keyboard)
 
 
-async def send_to(users: list[int], context: ContextTypes.DEFAULT_TYPE):
+async def send_to(
+    users: list[int], context: ContextTypes.DEFAULT_TYPE, topic_id: int = None
+):
     msg: Message = context.user_data["the_message"]
     media_types = {
         "photo": msg.photo[-1] if msg.photo else None,
@@ -62,8 +70,11 @@ async def send_to(users: list[int], context: ContextTypes.DEFAULT_TYPE):
                     chat_id=user,
                     caption=msg.caption,
                     **{media_type: media},
+                    message_thread_id=topic_id,
                 )
             else:
-                await context.bot.send_message(chat_id=user, text=msg.text)
+                await context.bot.send_message(
+                    chat_id=user, text=msg.text, message_thread_id=topic_id
+                )
         except:
             continue

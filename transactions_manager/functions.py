@@ -36,6 +36,8 @@ def init_session_data(context: ContextTypes.DEFAULT_TYPE, st: str):
         else:
             context.user_data["deposit_session_data"] = {
                 "payment_method_id": None,
+                "is_multi_wallets": False,
+                "wallet_id": None,
                 "account_number": None,
                 "receipt_id": None,
                 "amount": None,
@@ -52,11 +54,7 @@ def format_data(data: dict, lang: models.Language, s: Session):
     for k in data:
         val = data[k]
         if k == "payment_method_id":
-            payment_method = (
-                s.query(models.PaymentMethod)
-                .filter_by(payment_method_id=data["payment_method_id"])
-                .first()
-            )
+            payment_method = s.get(models.PaymentMethod, data["payment_method_id"])
             val = payment_method.name
         data_format += f"{TRANSACTION_DATA[lang][k]}: {val}\n"
     return data_format
@@ -158,7 +156,6 @@ async def send_deposit_transaction(
     uid: int,
     gid: int,
     lang: str,
-    country_community_platform: models.CountryCommunityPlatform,
     context: ContextTypes.DEFAULT_TYPE,
     s: Session,
 ):
@@ -178,6 +175,7 @@ async def send_deposit_transaction(
             transaction = models.Transaction(
                 user_id=uid,
                 payment_method_id=data["payment_method_id"],
+                wallet_id=data["wallet_id"],
                 account_number=account_number,
                 type="deposit",
                 amount=receipt.amount,
@@ -203,6 +201,7 @@ async def send_deposit_transaction(
             transaction = models.Transaction(
                 user_id=uid,
                 payment_method_id=data["payment_method_id"],
+                wallet_id=data["wallet_id"],
                 account_number=account_number,
                 type="deposit",
                 amount=receipt.amount,
@@ -213,41 +212,48 @@ async def send_deposit_transaction(
             s.add(transaction)
             s.commit()
             receipt.transaction_id = transaction.id
-
-            res = await mobi.deposit(
-                user_id=account_number,
-                amount=receipt.amount,
-                platform_id=country_community_platform.platform_id,
-                country=player_account.country_community_platform.country_community.country.name,
-            )
-            if res["Success"]:
-                transaction.status = "approved"
-                transaction.mobi_operation_id = res["OperationId"]
-                transaction.completed_at = now_iso()
-                s.commit()
-                await TeleBotSingleton().send_message(
-                    entity=Config.ADMIN_ID,
-                    message=str(transaction),
-                    parse_mode="html",
+            if (
+                player_account.country_community_platform.platform.db_wd_policy
+                == models.DpWdPolicy.auto
+            ):
+                res = await mobi.deposit(
+                    user_id=account_number,
+                    amount=receipt.amount,
+                    country_community_platform_id=player_account.country_community_platform.id,
+                    country=player_account.country_community_platform.country_community.country.name,
                 )
-                return True
-            else:
-                transaction.status = "failed"
-                transaction.fail_reason = res["Message"]
-                if "Deposit limit exceeded" in res["Message"]:
+                if res["Success"]:
+                    transaction.status = "approved"
+                    transaction.mobi_operation_id = res["OperationId"]
+                    transaction.completed_at = now_iso()
+                    s.commit()
+                    await TeleBotSingleton().send_message(
+                        entity=Config.ADMIN_ID,
+                        message=str(transaction),
+                        parse_mode="html",
+                    )
+                    return True
+                else:
+                    transaction.status = "failed"
+                    transaction.fail_reason = res["Message"]
+                    if "Deposit limit exceeded" in res["Message"]:
+                        await TeleBotSingleton().send_message(
+                            entity=gid,
+                            message=TEXTS[lang]["deposit_limit_exceeded"],
+                        )
                     await TeleBotSingleton().send_message(
                         entity=gid,
-                        message=TEXTS[lang]["deposit_limit_exceeded"],
+                        message=res["Message"],
                     )
-                await TeleBotSingleton().send_message(
-                    entity=gid,
-                    message=res["Message"],
-                )
-                return False
+                    return False
+            else:
+                # TODO send order
+                pass
     else:
         transaction = models.Transaction(
             user_id=uid,
             payment_method_id=data["payment_method_id"],
+            wallet_id=data["wallet_id"],
             account_number=account_number,
             type="deposit",
             amount=data["amount"],
@@ -272,7 +278,6 @@ async def send_withdraw_transaction(
     gid: int,
     uid: int,
     lang: str,
-    country_community_platform: models.CountryCommunityPlatform,
     context: ContextTypes.DEFAULT_TYPE,
     s: Session,
 ):
@@ -290,44 +295,52 @@ async def send_withdraw_transaction(
         )
         return
     player_account = s.get(models.PlayerAccount, account_number)
-    res = await mobi.withdraw(
-        user_id=account_number,
-        code=data["withdrawal_code"],
-        platform_id=country_community_platform.platform_id,
-        country=player_account.country_community_platform.country_community.country.name,
-    )
-    transaction = models.Transaction(
-        user_id=uid,
-        payment_method_id=data["payment_method_id"],
-        account_number=data["account_number"],
-        type="withdraw",
-        amount=res["Summa"],
-        currency=player_account.country_community_platform.country_community.currency.name,
-        withdrawal_code=data["withdrawal_code"],
-        mobi_operation_id=res["OperationId"],
-        payment_info=data["payment_info"],
-    )
-    s.add(transaction)
-    s.commit()
-    if res["Success"]:
-        transaction.status = "approved"
-        keyboard = build_process_transaction_keyboard(
-            st="withdraw", transaction_id=transaction.id
+    if (
+        player_account.country_community_platform.platform.db_wd_policy
+        == models.DpWdPolicy.auto
+    ):
+        res = await mobi.withdraw(
+            user_id=account_number,
+            code=data["withdrawal_code"],
+            country_community_platform_id=player_account.country_community_platform.id,
+            country=player_account.country_community_platform.country_community.country.name,
         )
-        await context.bot.send_message(
-            chat_id=Config.ADMIN_ID,
-            text=str(transaction),
-            reply_markup=InlineKeyboardMarkup(keyboard),
+        transaction = models.Transaction(
+            user_id=uid,
+            payment_method_id=data["payment_method_id"],
+            account_number=data["account_number"],
+            type="withdraw",
+            amount=res["Summa"],
+            currency=player_account.country_community_platform.country_community.currency.name,
+            withdrawal_code=data["withdrawal_code"],
+            mobi_operation_id=res["OperationId"],
+            payment_info=data["payment_info"],
         )
-        return True
-    transaction.status = "failed"
-    transaction.fail_reason = res["Message"]
-    s.commit()
-    await TeleBotSingleton().send_message(
-        entity=gid,
-        message=res["Message"],
-    )
-    return False
+        s.add(transaction)
+        s.commit()
+        if res["Success"]:
+            transaction.status = "approved"
+            keyboard = build_process_transaction_keyboard(
+                st="withdraw", transaction_id=transaction.id
+            )
+            await context.bot.send_message(
+                chat_id=Config.ADMIN_ID,
+                text=str(transaction),
+                reply_markup=InlineKeyboardMarkup(keyboard),
+            )
+            return True
+        else:
+            transaction.status = "failed"
+            transaction.fail_reason = res["Message"]
+            s.commit()
+            await TeleBotSingleton().send_message(
+                entity=gid,
+                message=res["Message"],
+            )
+            return False
+    else:
+        # TODO send order
+        pass
 
 
 async def send_transaction(
@@ -335,27 +348,16 @@ async def send_transaction(
     gid: int,
     uid: int,
     lang: int,
-    country_community_platform: models.CountryCommunityPlatform,
     context: ContextTypes.DEFAULT_TYPE,
     s: Session,
 ):
     if st == "deposit":
         success = await send_deposit_transaction(
-            gid=gid,
-            uid=uid,
-            lang=lang,
-            country_community_platform=country_community_platform,
-            context=context,
-            s=s,
+            gid=gid, uid=uid, lang=lang, context=context, s=s
         )
     else:
         success = await send_withdraw_transaction(
-            gid=gid,
-            uid=uid,
-            lang=lang,
-            country_community_platform=country_community_platform,
-            context=context,
-            s=s,
+            gid=gid, uid=uid, lang=lang, context=context, s=s
         )
     return success
 

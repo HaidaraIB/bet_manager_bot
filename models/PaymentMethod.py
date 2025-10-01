@@ -23,12 +23,17 @@ class PaymentMethod(Base):
 
     id = sa.Column(sa.Integer, primary_key=True, autoincrement=True)
     name = sa.Column(sa.String, unique=True)
-    details = sa.Column(sa.Text)
     country = sa.Column(sa.Enum(Country))
     type = sa.Column(sa.Enum(PaymentMethodType), default=PaymentMethodType.both)
     mode = sa.Column(sa.Enum(PaymentMethodMode), default=PaymentMethodMode.manual)
     is_active = sa.Column(sa.Boolean, default=True)
 
+    wallets = relationship(
+        "Wallet",
+        back_populates="payment_method",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
     transactions = relationship(
         "Transaction",
         back_populates="payment_method",
@@ -46,7 +51,6 @@ class PaymentMethod(Base):
         return (
             f"آيدي وسيلة الدفع: <code>{self.id}</code>"
             f"اسم الوسيلة: <b>{self.name}</b>\n"
-            f"التفاصيل: <code>{self.details}</code>\n"
             f"النوع: <b>{self.type.value}</b>\n"
             f"الحالة: <i>{'فعال' if self.is_active else 'غير فعال'}</i>\n"
             f"النمط: <b>{self.mode.value}</b>\n"
@@ -85,3 +89,46 @@ class PaymentMethod(Base):
         if is_active is not None:
             query = query.filter(cls.is_active == is_active)
         return query.all()
+
+
+class Wallet(Base):
+    __tablename__ = "wallets"
+
+    id = sa.Column(sa.Integer, primary_key=True, autoincrement=True)
+    payment_method_id = sa.Column(
+        sa.Integer, sa.ForeignKey("payment_methods.id", ondelete="CASCADE")
+    )
+    platform_id = sa.Column(
+        sa.Integer, sa.ForeignKey("platforms.id", ondelete="CASCADE")
+    )
+    number = sa.Column(sa.String)
+    balance = sa.Column(sa.Float)
+    limit = sa.Column(sa.Float)
+
+    payment_method = relationship(
+        "PaymentMethod",
+        back_populates="wallets",
+    )
+    platform = relationship(
+        "Platform",
+        back_populates="wallets",
+    )
+    transactions = relationship(
+        "Transaction",
+        back_populates="wallet",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    receipts = relationship(
+        "Receipt",
+        back_populates="wallet",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+    def __str__(self):
+        return (
+            f"وسيلة الدفع: <b>{self.payment_method.name}</b>\n"
+            f"المنصة: <b>{self.platform.name}</b>\n"
+            f"رقم المحفظة: <b>{self.number}</b>"
+        )

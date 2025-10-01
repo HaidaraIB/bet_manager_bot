@@ -61,6 +61,8 @@ async def choose_payment_method(update: Update, context: ContextTypes.DEFAULT_TY
             lang = user_session.country_community_platform.country_community.lang
             init_session_data(context, st)
             payment_method_id = int(update.callback_query.data.split("_")[-1])
+            payment_method = s.get(models.PaymentMethod, payment_method_id)
+
             if st == "deposit":
                 is_valid_receipt_id = check_receipt_id(
                     receipt_id=context.user_data[f"{st}_session_data"]["receipt_id"],
@@ -75,28 +77,62 @@ async def choose_payment_method(update: Update, context: ContextTypes.DEFAULT_TY
                     )
                     return
 
-            context.user_data[f"{st}_session_data"][
-                "payment_method_id"
-            ] = payment_method_id
+                context.user_data[f"{st}_session_data"][
+                    "payment_method_id"
+                ] = payment_method_id
 
-            await update.callback_query.answer(
-                text=TEXTS[lang]["payment_method_set"],
-                show_alert=True,
-            )
+                await update.callback_query.answer(
+                    text=TEXTS[lang]["payment_method_set"],
+                    show_alert=True,
+                )
 
-            payment_method = s.get(models.PaymentMethod, payment_method_id)
-            if st == "deposit":
                 if payment_method.mode == "stripe":
                     pass  # TODO
                 else:
+                    wallets = (
+                        s.query(models.Wallet)
+                        .filter_by(
+                            payment_method_id=payment_method_id,
+                            platform_id=user_session.country_community_platform.platform_id,
+                        )
+                        .all()
+                    )
+                    if not wallets:
+                        await update.callback_query.answer(
+                            text=TEXTS[lang]["no_wallets"],
+                            show_alert=True,
+                        )
+                        return
+                    elif len(wallets) > 1:
+                        context.user_data[f"deposit_session_data"][
+                            "is_multi_wallets"
+                        ] = True
+                        await TeleBotSingleton().send_message(
+                            entity=gid,
+                            message=TEXTS[lang]["request_amount"],
+                            parse_mode="html",
+                        )
+                        return
+                    context.user_data["deposit_session_data"]["wallet_id"] = wallets[
+                        0
+                    ].id
                     await TeleBotSingleton().send_message(
                         entity=gid,
                         message=TEXTS[lang]["payemnt_method_info"].format(
-                            payment_method.name, payment_method.details
+                            payment_method.name,
+                            "\n".join([f"<code>{w.number}</code>" for w in wallets]),
                         ),
                         parse_mode="html",
                     )
             else:
+                context.user_data[f"{st}_session_data"][
+                    "payment_method_id"
+                ] = payment_method_id
+
+                await update.callback_query.answer(
+                    text=TEXTS[lang]["payment_method_set"],
+                    show_alert=True,
+                )
                 await TeleBotSingleton().send_message(
                     entity=gid,
                     message=TEXTS[lang]["provide_withdrawal_info"],
@@ -107,6 +143,7 @@ async def choose_payment_method(update: Update, context: ContextTypes.DEFAULT_TY
 async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
     session_gid = update.effective_chat.id
     uid = update.effective_sender.id
+    user_msg = update.message.text
     with models.session_scope() as s:
         user_session = (
             s.query(models.UserSession).filter_by(group_id=session_gid).first()
@@ -115,6 +152,43 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
             st = user_session.session_type
             lang = user_session.country_community_platform.country_community.lang
             init_session_data(context, st)
+            if (
+                st == "deposit"
+                and context.user_data[f"{st}_session_data"]["is_multi_wallets"]
+                and user_msg.isnumeric()
+            ):
+                amount = int(user_msg)
+                context.user_data[f"deposit_session_data"]["amount"] = amount
+                payment_method_id = context.user_data[f"deposit_session_data"][
+                    "payment_method_id"
+                ]
+                wallet = (
+                    s.query(models.Wallet)
+                    .filter(
+                        models.Wallet.limit - models.Wallet.balance >= amount,
+                        models.Wallet.payment_method_id == payment_method_id,
+                    )
+                    .order_by(models.Wallet.balance.desc())
+                    .first()
+                )
+                if not wallet:
+                    await TeleBotSingleton().send_message(
+                        entity=session_gid,
+                        message=TEXTS[lang]["insufficient_balance_in_our_wallets"],
+                        parse_mode="html",
+                    )
+                    return
+                context.user_data["deposit_session_data"]["wallet_id"] = wallet.id
+                payment_method = s.get(models.PaymentMethod, payment_method_id)
+                await TeleBotSingleton().send_message(
+                    entity=session_gid,
+                    message=TEXTS[lang]["payemnt_method_info"].format(
+                        payment_method.name,
+                        f"<code>{wallet.number}</code>",
+                    ),
+                    parse_mode="html",
+                )
+                return
             reply = await OpenAISingleton.send_message(
                 messages=[
                     {
@@ -184,7 +258,7 @@ async def get_missing(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     },
                     {
                         "role": "user",
-                        "content": update.message.text,
+                        "content": user_msg,
                     },
                 ]
             )
@@ -292,7 +366,6 @@ async def send_transaction_to_process(
                 gid=gid,
                 uid=uid,
                 lang=lang,
-                country_community_platform=user_session.country_community_platform,
                 context=context,
                 s=s,
             )

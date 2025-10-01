@@ -12,7 +12,7 @@ class Transaction(Base):
     Fields:
         id (int): Primary key.
         user_id (BigInteger): Foreign key to User.
-        payment_method_id (int): Foreign key to PaymentMethod.
+        wallet_id (int): Foreign key to Wallet.
         account_number (str): Foreign key to PlayerAccount.
 
         type (str): Type of transaction, either 'deposit' or 'withdraw'.
@@ -40,7 +40,7 @@ class Transaction(Base):
 
     Relationships:
         user: Relationship to User.
-        payment_method: Relationship to PaymentMethod.
+        wallet: Relationship to Wallet.
         player_account: Relationship to PlayerAccount.
         receipt: Relationship to Receipt (for deposits).
     """
@@ -54,6 +54,7 @@ class Transaction(Base):
     payment_method_id = sa.Column(
         sa.Integer, sa.ForeignKey("payment_methods.id", ondelete="CASCADE")
     )
+    wallet_id = sa.Column(sa.Integer, sa.ForeignKey("wallets.id", ondelete="CASCADE"))
     account_number = sa.Column(
         sa.String, sa.ForeignKey("player_accounts.account_number", ondelete="CASCADE")
     )
@@ -83,6 +84,7 @@ class Transaction(Base):
 
     # Relationships
     user = relationship("User", back_populates="transactions")
+    wallet = relationship("Wallet", back_populates="transactions")
     payment_method = relationship("PaymentMethod", back_populates="transactions")
     player_account = relationship("PlayerAccount", back_populates="transactions")
     receipt = relationship(
@@ -127,6 +129,7 @@ class Receipt(Base):
     payment_method_id = sa.Column(
         sa.Integer, sa.ForeignKey("payment_methods.id", ondelete="CASCADE")
     )
+    wallet_id = sa.Column(sa.Integer, sa.ForeignKey("wallets.id", ondelete="CASCADE"))
     amount = sa.Column(sa.Float, nullable=False)
     issued_at = sa.Column(sa.DateTime, default=now_iso())
 
@@ -146,3 +149,4 @@ class Receipt(Base):
         single_parent=True,
     )
     payment_method = relationship("PaymentMethod", back_populates="receipts")
+    wallet = relationship("Wallet", back_populates="receipts")

@@ -13,7 +13,6 @@ from transactions_manager.functions import (
 from transactions_manager.lang_dicts import *
 from transactions_manager.custom_filters import UserSession
 import utils.mobi_cash as mobi
-import sqlalchemy as sa
 import models
 import logging
 import json
@@ -128,6 +127,7 @@ async def paste_receipte(event: events.NewMessage.Event):
                 {
                     "receipt_id": ...,
                     "payment_method_id": ...,
+                    "wallet_id": ...,
                     "amount": ...
                 }
             """
@@ -172,11 +172,16 @@ async def paste_receipte(event: events.NewMessage.Event):
             new_receipt = models.Receipt(
                 id=parsed_receipt["receipt_id"],
                 payment_method_id=parsed_receipt["payment_method_id"],
+                wallet_id=parsed_receipt["wallet_id"],
                 amount=amount,
             )
             transaction = (
                 s.query(models.Transaction)
-                .filter_by(receipt_id=parsed_receipt["receipt_id"], status="pending")
+                .filter_by(
+                    payment_method_id=parsed_receipt["payment_method_id"],
+                    receipt_id=parsed_receipt["receipt_id"],
+                    status="pending",
+                )
                 .first()
             )
             if transaction:
@@ -187,24 +192,35 @@ async def paste_receipte(event: events.NewMessage.Event):
                     .filter_by(account_number=transaction.account_number)
                     .first()
                 )
-                res = await mobi.deposit(
-                    user_id=transaction.account_number,
-                    amount=amount,
-                    country=player_account.country_community_platform.country_community.country.name,
-                )
-                if res["Success"]:
-                    transaction.status = "approved"
-                    transaction.mobi_operation_id = res["OperationId"]
-                    transaction.completed_at = now_iso()
-                    s.commit()
-                    message = TEXTS[transaction.user.lang]["deposit_done"]
-                else:
-                    transaction.status = "failed"
-                    transaction.fail_reason = res["Message"]
-                    if "Deposit limit exceeded" in res["Message"]:
-                        message = TEXTS[transaction.user.lang]["deposit_limit_exceeded"]
+                if (
+                    player_account.country_community_platform.platform.dp_wd_policy
+                    == models.DpWdPolicy.auto
+                ):
+                    res = await mobi.deposit(
+                        user_id=transaction.account_number,
+                        amount=amount,
+                        country_community_platform_id=player_account.country_community_platform.id,
+                        country=player_account.country_community_platform.country_community.country.name,
+                    )
+                    if res["Success"]:
+                        transaction.status = "approved"
+                        transaction.mobi_operation_id = res["OperationId"]
+                        transaction.wallet_id = parsed_receipt["wallet_id"]
+                        transaction.completed_at = now_iso()
+                        s.commit()
+                        message = TEXTS[transaction.user.lang]["deposit_done"]
                     else:
-                        message = TEXTS[transaction.user.lang]["deposit_failed"]
+                        transaction.status = "failed"
+                        transaction.fail_reason = res["Message"]
+                        if "Deposit limit exceeded" in res["Message"]:
+                            message = TEXTS[transaction.user.lang][
+                                "deposit_limit_exceeded"
+                            ]
+                        else:
+                            message = TEXTS[transaction.user.lang]["deposit_failed"]
+                else:
+                    # TODO send deposit order
+                    pass
                 await TeleClientSingleton().send_message(
                     entity=transaction.user_id,
                     message=message,

@@ -19,11 +19,10 @@ from common.keyboards import (
     build_back_to_home_page_button,
     build_admin_keyboard,
 )
-import sqlalchemy as sa
 import models
 
 
-NAME, COUNTRY, DETAILS, TYPE, MODE = range(5)
+NAME, COUNTRY, TYPE, MODE = range(4)
 
 
 async def open_settings(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -94,30 +93,12 @@ async def choose_country(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not update.callback_query.data.startswith("back"):
             country = update.callback_query.data.replace("country_", "")
             context.user_data["payment_method_country"] = country
-        back_buttons = [
-            build_back_button(data="back_to_get_country"),
-            build_back_to_home_page_button()[0],
-        ]
-        await update.callback_query.edit_message_text(
-            text="أرسل تفاصيل وسيلة الدفع مثل رقم الحساب البنكي و رقم IBAN",
-            reply_markup=InlineKeyboardMarkup(back_buttons),
-        )
-        return DETAILS
-
-
-back_to_get_country = get_name
-
-
-async def get_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
         keyboard = [
             *build_selection_keyboard(pref="type", enm=models.PaymentMethodType),
-            build_back_button(data="back_to_get_details"),
+            build_back_button(data="back_to_choose_country"),
             build_back_to_home_page_button()[0],
         ]
         if update.message:
-            details = update.message.text
-            context.user_data["payment_method_details"] = details
             await update.message.reply_text(
                 text="اختر نوع هذه الوسيلة", reply_markup=InlineKeyboardMarkup(keyboard)
             )
@@ -128,7 +109,7 @@ async def get_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return TYPE
 
 
-back_to_get_details = choose_country
+back_to_choose_country = get_name
 
 
 async def choose_type(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -150,7 +131,7 @@ async def choose_type(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return MODE
 
 
-back_to_choose_type = get_details
+back_to_choose_type = choose_country
 
 
 async def choose_mode(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -159,7 +140,6 @@ async def choose_mode(update: Update, context: ContextTypes.DEFAULT_TYPE):
         with models.session_scope() as s:
             payment_method = models.PaymentMethod(
                 name=context.user_data["payment_method_name"],
-                details=context.user_data["payment_method_details"],
                 type=context.user_data["payment_method_type"],
                 mode=mode,
                 country=context.user_data.get("payment_method_country", "uae"),
@@ -199,12 +179,6 @@ add_payment_method_handler = ConversationHandler(
                 r"^country_",
             ),
         ],
-        DETAILS: [
-            MessageHandler(
-                filters=filters.TEXT & ~filters.COMMAND,
-                callback=get_details,
-            ),
-        ],
         TYPE: [
             CallbackQueryHandler(
                 choose_type,
@@ -226,8 +200,7 @@ add_payment_method_handler = ConversationHandler(
             back_to_payment_method_settings, r"^$back_to_payment_method_settings"
         ),
         CallbackQueryHandler(back_to_get_name, r"^back_to_get_name$"),
-        CallbackQueryHandler(back_to_get_country, r"^back_to_get_country$"),
-        CallbackQueryHandler(back_to_get_details, r"^back_to_get_details$"),
+        CallbackQueryHandler(back_to_choose_country, r"^back_to_choose_country$"),
         CallbackQueryHandler(back_to_choose_type, r"^back_to_choose_type$"),
     ],
 )
@@ -238,12 +211,11 @@ add_payment_method_handler = ConversationHandler(
     SELECT_METHOD,
     CHOOSE_FIELD,
     EDIT_NAME,
-    EDIT_DETAILS,
+    EDIT_COUNTRY,
     EDIT_TYPE,
     EDIT_MODE,
-    EDIT_COUNTRY,
     CONFIRM_UPDATE,
-) = range(9)
+) = range(8)
 
 
 async def start_update_payment_method(
@@ -316,7 +288,6 @@ async def select_method(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 "\n\n"
                 "التغييرات:\n"
                 f"الاسم: {context.user_data.get('edit_name', '')}\n"
-                f"التفاصيل: {context.user_data.get('edit_details', '')}\n"
                 f"النوع: {context.user_data.get('edit_type', '')}\n"
                 f"النمط: {context.user_data.get('edit_mode', '')}\n"
                 f"الدولة: {context.user_data.get('edit_country', '')}"
@@ -358,26 +329,6 @@ async def edit_name(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def save_name(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
         context.user_data["edit_name"] = update.message.text
-        await select_method(update, context)
-        return CHOOSE_FIELD
-
-
-async def edit_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
-        back_buttons = [
-            build_back_button(data="back_to_edit_field"),
-            build_back_to_home_page_button()[0],
-        ]
-        await update.callback_query.edit_message_text(
-            text="أرسل التفاصيل الجديدة:",
-            reply_markup=InlineKeyboardMarkup(back_buttons),
-        )
-        return EDIT_DETAILS
-
-
-async def save_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if update.effective_chat.type == Chat.PRIVATE and Admin().filter(update):
-        context.user_data["edit_details"] = update.message.text
         await select_method(update, context)
         return CHOOSE_FIELD
 
@@ -513,9 +464,6 @@ async def confirm_update(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if context.user_data.get("edit_name", None):
                 method.name = context.user_data["edit_name"]
                 context.user_data.pop("edit_name")
-            if context.user_data.get("edit_details", None):
-                method.details = context.user_data["edit_details"]
-                context.user_data.pop("edit_details")
             if context.user_data.get("edit_type", None):
                 method.type = context.user_data["edit_type"]
                 context.user_data.pop("edit_type")
@@ -566,10 +514,6 @@ update_payment_method_handler = ConversationHandler(
                 r"^edit_name$",
             ),
             CallbackQueryHandler(
-                edit_details,
-                r"^edit_details$",
-            ),
-            CallbackQueryHandler(
                 edit_type,
                 r"^edit_type$",
             ),
@@ -598,12 +542,6 @@ update_payment_method_handler = ConversationHandler(
             MessageHandler(
                 filters.TEXT & ~filters.COMMAND,
                 save_name,
-            )
-        ],
-        EDIT_DETAILS: [
-            MessageHandler(
-                filters.TEXT & ~filters.COMMAND,
-                save_details,
             )
         ],
         EDIT_TYPE: [

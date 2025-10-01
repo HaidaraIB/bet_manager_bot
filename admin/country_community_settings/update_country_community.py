@@ -296,10 +296,10 @@ async def ask_update_country_community_platforms(
                 build_back_button("back_to_details"),
                 build_back_to_home_page_button()[0],
             ]
-        await update.callback_query.edit_message_text(
-            text="اختر المنصة:",
-            reply_markup=InlineKeyboardMarkup(keyboard),
-        )
+            await update.callback_query.edit_message_text(
+                text="اختر المنصة:",
+                reply_markup=InlineKeyboardMarkup(keyboard),
+            )
         return UPDATE_PLATFORMS
 
 

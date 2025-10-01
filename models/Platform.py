@@ -8,9 +8,14 @@ from sqlalchemy.orm import relationship
 import enum
 
 
-class Policy(enum.Enum):
+class CreateAccountPolicy(enum.Enum):
     manual = "يدوي"
     excel = "Excel"
+
+
+class DpWdPolicy(enum.Enum):
+    auto = "آلي"
+    manual = "يدوي"
 
 
 class Platform(Base):
@@ -24,12 +29,19 @@ class Platform(Base):
     posts_quota = sa.Column(sa.Integer, default=0)
     daily_quota = sa.Column(sa.Integer, default=0)
     logo_path = sa.Column(sa.String)
-    create_account_policy = sa.Column(sa.Enum(Policy))
+    create_account_policy = sa.Column(sa.Enum(CreateAccountPolicy))
+    dp_wd_policy = sa.Column(sa.Enum(DpWdPolicy))
 
     join_date = sa.Column(sa.DateTime, default=now_iso())
 
     country_community_platforms = relationship(
         "CountryCommunityPlatform",
+        back_populates="platform",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    wallets = relationship(
+        "Wallet",
         back_populates="platform",
         cascade="all, delete-orphan",
         passive_deletes=True,
@@ -121,6 +133,14 @@ class CountryCommunityPlatform(Base):
     )
     create_account_meta_data = relationship(
         "CreateAccountMetaData",
+        uselist=False,
+        back_populates="country_community_platform",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        single_parent=True,  # Important for one-to-one relationships
+    )
+    paste_account_group = relationship(
+        "PasteAccountGroup",
         uselist=False,
         back_populates="country_community_platform",
         cascade="all, delete-orphan",
